@@ -1,4 +1,4 @@
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, sql, not } from 'drizzle-orm';
 
 import { db as defaultDb } from '../db/index.js';
 import { orderItems, orders, produce, users } from '../db/schema.js';
@@ -50,7 +50,13 @@ export const sellerRepository = {
       })
       .from(orderItems)
       .innerJoin(orders, eq(orderItems.orderId, orders.id))
-      .where(and(eq(orders.sellerId, sellerId), eq(orders.status, 'completed')));
+      .where(
+        and(
+          eq(orders.sellerId, sellerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      );
 
     const produceSalesThisMonth = await this.db
       .select({
@@ -65,7 +71,8 @@ export const sellerRepository = {
       .where(
         and(
           eq(orders.sellerId, sellerId),
-          eq(orders.status, 'completed'),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
           sql`date_trunc('month', ${orders.createdAt}) = date_trunc('month', ${now}::timestamp)`,
         ),
       )
@@ -129,7 +136,8 @@ export const sellerRepository = {
       .where(
         and(
           eq(orders.sellerId, sellerId),
-          eq(orders.status, 'completed'),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
           sql`date_trunc('month', ${orders.createdAt}) = date_trunc('month', ${now}::timestamp)`,
         ),
       )

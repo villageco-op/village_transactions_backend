@@ -1551,7 +1551,14 @@
             "example": "buyer"
           },
           "status": {
-            "$ref": "#/components/schemas/OrderStatus"
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/OrderStatus"
+            },
+            "minItems": 1,
+            "description": "Optional order status or comma-separated / repeated statuses (e.g., \"pending,paid\")",
+            "example": ["pending", "paid"]
           },
           "timeframe": {
             "type": "string",
@@ -6919,10 +6926,17 @@
           },
           {
             "schema": {
-              "$ref": "#/components/schemas/OrderStatus"
+              "type": "array",
+              "nullable": true,
+              "items": {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              "minItems": 1,
+              "description": "Optional order status or comma-separated / repeated statuses (e.g., \"pending,paid\")",
+              "example": ["pending", "paid"]
             },
             "required": false,
-            "description": "The lifecycle status of the order",
+            "description": "Optional order status or comma-separated / repeated statuses (e.g., \"pending,paid\")",
             "name": "status",
             "in": "query"
           },

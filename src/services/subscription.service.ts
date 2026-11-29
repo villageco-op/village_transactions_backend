@@ -202,6 +202,7 @@ export async function getSubscriptions(
             id: user.id,
             name: user.name,
             email: user.email,
+            image: user.image,
             location: {
               lat: user.lat ?? null,
               lng: user.lng ?? null,

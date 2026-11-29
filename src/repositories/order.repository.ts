@@ -7,10 +7,10 @@ import {
   gte,
   sql,
   lt,
-  notInArray,
   exists,
   or,
   aliasedTable,
+  not,
 } from 'drizzle-orm';
 
 import { db as defaultDb } from '../db/index.js';
@@ -472,7 +472,7 @@ export const orderRepository = {
    * @param params - The filter criteria for the query.
    * @param params.userId - The unique identifier of the user whose orders are being retrieved.
    * @param params.role - Determines if the user is fetched as the 'buyer' or 'seller' in the transaction.
-   * @param params.status - (Optional) Filter by order state: 'pending', 'completed', or 'canceled'.
+   * @param params.statuses - (Optional) Filter by one or more order statuses.
    * @param params.timeframeDays - (Optional) Limit results to orders created within this many days from today.
    * @param params.productId - (Optional) Filter by orders with items for a specific product.
    * @param params.limit - Limit the max amount of orders.
@@ -486,7 +486,7 @@ export const orderRepository = {
   async getOrders(params: {
     userId: string;
     role: 'buyer' | 'seller';
-    status?: OrderStatus;
+    statuses?: OrderStatus[];
     timeframeDays?: number;
     productId?: string;
     limit: number;
@@ -500,8 +500,12 @@ export const orderRepository = {
       conditions.push(eq(orders.buyerId, params.userId));
     }
 
-    if (params.status) {
-      conditions.push(eq(orders.status, params.status));
+    if (params.statuses && params.statuses.length > 0) {
+      conditions.push(
+        params.statuses.length === 1
+          ? eq(orders.status, params.statuses[0])
+          : inArray(orders.status, params.statuses),
+      );
     }
 
     if (params.timeframeDays) {
@@ -622,7 +626,8 @@ export const orderRepository = {
     const baseWhere = and(
       eq(orders.sellerId, sellerId),
       gte(orders.createdAt, startDate),
-      eq(orders.status, 'completed'),
+      not(eq(orders.status, 'pending')),
+      not(eq(orders.status, 'canceled')),
     );
 
     const [totalCountResult] = await this.db
@@ -761,12 +766,7 @@ export const orderRepository = {
       .selectDistinct({ orderId: orders.id })
       .from(orders)
       .innerJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .where(
-        and(
-          eq(orderItems.productId, productId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orderItems.productId, productId), inArray(orders.status, ['pending', 'paid'])));
 
     return affectedOrders.map((o) => o.orderId);
   },
@@ -780,12 +780,7 @@ export const orderRepository = {
     const records = await this.db
       .select({ id: orders.id })
       .from(orders)
-      .where(
-        and(
-          eq(orders.buyerId, buyerId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orders.buyerId, buyerId), inArray(orders.status, ['pending', 'paid'])));
 
     return records.map((r) => r.id);
   },
@@ -799,12 +794,7 @@ export const orderRepository = {
     const records = await this.db
       .select({ id: orders.id })
       .from(orders)
-      .where(
-        and(
-          eq(orders.sellerId, sellerId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orders.sellerId, sellerId), inArray(orders.status, ['pending', 'paid'])));
 
     return records.map((r) => r.id);
   },
