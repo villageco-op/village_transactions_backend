@@ -121,7 +121,13 @@ export const sellerRepository = {
         >`COUNT(CASE WHEN date_trunc('month', ${orders.createdAt}) = date_trunc('month', ${now}::timestamp) THEN 1 END)`,
       })
       .from(orders)
-      .where(and(eq(orders.sellerId, sellerId), eq(orders.status, 'completed')));
+      .where(
+        and(
+          eq(orders.sellerId, sellerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      );
 
     const produceSalesThisMonth = await this.db
       .select({
