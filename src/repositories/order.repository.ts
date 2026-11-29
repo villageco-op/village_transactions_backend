@@ -7,10 +7,10 @@ import {
   gte,
   sql,
   lt,
-  notInArray,
   exists,
   or,
   aliasedTable,
+  not,
 } from 'drizzle-orm';
 
 import { db as defaultDb } from '../db/index.js';
@@ -626,7 +626,8 @@ export const orderRepository = {
     const baseWhere = and(
       eq(orders.sellerId, sellerId),
       gte(orders.createdAt, startDate),
-      eq(orders.status, 'completed'),
+      not(eq(orders.status, 'pending')),
+      not(eq(orders.status, 'canceled')),
     );
 
     const [totalCountResult] = await this.db
@@ -765,12 +766,7 @@ export const orderRepository = {
       .selectDistinct({ orderId: orders.id })
       .from(orders)
       .innerJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .where(
-        and(
-          eq(orderItems.productId, productId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orderItems.productId, productId), inArray(orders.status, ['pending', 'paid'])));
 
     return affectedOrders.map((o) => o.orderId);
   },
@@ -784,12 +780,7 @@ export const orderRepository = {
     const records = await this.db
       .select({ id: orders.id })
       .from(orders)
-      .where(
-        and(
-          eq(orders.buyerId, buyerId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orders.buyerId, buyerId), inArray(orders.status, ['pending', 'paid'])));
 
     return records.map((r) => r.id);
   },
@@ -803,12 +794,7 @@ export const orderRepository = {
     const records = await this.db
       .select({ id: orders.id })
       .from(orders)
-      .where(
-        and(
-          eq(orders.sellerId, sellerId),
-          notInArray(orders.status, ['canceled', 'refund_pending', 'completed']),
-        ),
-      );
+      .where(and(eq(orders.sellerId, sellerId), inArray(orders.status, ['pending', 'paid'])));
 
     return records.map((r) => r.id);
   },
