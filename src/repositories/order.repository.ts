@@ -472,7 +472,7 @@ export const orderRepository = {
    * @param params - The filter criteria for the query.
    * @param params.userId - The unique identifier of the user whose orders are being retrieved.
    * @param params.role - Determines if the user is fetched as the 'buyer' or 'seller' in the transaction.
-   * @param params.status - (Optional) Filter by order state: 'pending', 'completed', or 'canceled'.
+   * @param params.statuses - (Optional) Filter by one or more order statuses.
    * @param params.timeframeDays - (Optional) Limit results to orders created within this many days from today.
    * @param params.productId - (Optional) Filter by orders with items for a specific product.
    * @param params.limit - Limit the max amount of orders.
@@ -486,7 +486,7 @@ export const orderRepository = {
   async getOrders(params: {
     userId: string;
     role: 'buyer' | 'seller';
-    status?: OrderStatus;
+    statuses?: OrderStatus[];
     timeframeDays?: number;
     productId?: string;
     limit: number;
@@ -500,8 +500,12 @@ export const orderRepository = {
       conditions.push(eq(orders.buyerId, params.userId));
     }
 
-    if (params.status) {
-      conditions.push(eq(orders.status, params.status));
+    if (params.statuses && params.statuses.length > 0) {
+      conditions.push(
+        params.statuses.length === 1
+          ? eq(orders.status, params.statuses[0])
+          : inArray(orders.status, params.statuses),
+      );
     }
 
     if (params.timeframeDays) {

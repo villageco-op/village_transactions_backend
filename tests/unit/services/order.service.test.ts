@@ -281,12 +281,12 @@ describe('OrderService - getOrders', () => {
   it('should call repository with parsed timeframeDays and pagination params when timeframe is provided', async () => {
     vi.mocked(orderRepository.getOrders).mockResolvedValueOnce({ items: [], total: 0 });
 
-    const result = await getOrders('user_1', 'buyer', 'pending', '30days', undefined, 1, 10, 0);
+    const result = await getOrders('user_1', 'buyer', ['pending'], '30days', undefined, 1, 10, 0);
 
     expect(orderRepository.getOrders).toHaveBeenCalledWith({
       userId: 'user_1',
       role: 'buyer',
-      status: 'pending',
+      statuses: ['pending'],
       timeframeDays: 30,
       limit: 10,
       offset: 0,

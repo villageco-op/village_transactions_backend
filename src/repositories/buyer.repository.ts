@@ -1,4 +1,4 @@
-import { eq, and, sql, ne } from 'drizzle-orm';
+import { eq, and, sql, ne, not } from 'drizzle-orm';
 
 import { db as defaultDb } from '../db/index.js';
 import { users, orders, orderItems, produce } from '../db/schema.js';
@@ -125,7 +125,13 @@ export const buyerRepository = {
       .from(orders)
       .innerJoin(users, eq(orders.sellerId, users.id))
       .innerJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .where(and(eq(orders.buyerId, buyerId), eq(orders.status, 'completed')))
+      .where(
+        and(
+          eq(orders.buyerId, buyerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      )
       .groupBy(orders.id, orders.totalAmount, users.city, users.location);
 
     return { orders: ordersData };
