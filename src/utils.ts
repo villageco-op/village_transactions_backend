@@ -82,6 +82,7 @@ type UserLocationFields = {
   zip: string | null;
   country: string | null;
   state: string | null;
+  city: string | null;
   lat: number | null;
   lng: number | null;
 };
@@ -94,7 +95,7 @@ type UserLocationFields = {
 export function formatUserProfile<T extends UserLocationFields>(user: T | null) {
   if (!user) return null;
 
-  const { address, zip, country, state, lat, lng, ...rest } = user;
+  const { address, zip, country, state, city, lat, lng, ...rest } = user;
 
   return {
     ...rest,
@@ -103,6 +104,7 @@ export function formatUserProfile<T extends UserLocationFields>(user: T | null) 
       zip,
       country,
       state,
+      city,
       lat,
       lng,
     },
