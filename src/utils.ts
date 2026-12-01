@@ -76,3 +76,35 @@ export function slugify(text: string): string {
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
+
+type UserLocationFields = {
+  address: string | null;
+  zip: string | null;
+  country: string | null;
+  state: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+/**
+ * Groups a user objects location fields into a location object.
+ * @param user - The user object
+ * @returns The user with the mapped locatio field
+ */
+export function formatUserProfile<T extends UserLocationFields>(user: T | null) {
+  if (!user) return null;
+
+  const { address, zip, country, state, lat, lng, ...rest } = user;
+
+  return {
+    ...rest,
+    location: {
+      address,
+      zip,
+      country,
+      state,
+      lat,
+      lng,
+    },
+  };
+}

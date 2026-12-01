@@ -33,6 +33,7 @@ import type {
   BuyerReport,
   SellerReport,
 } from '../db/types.js';
+import { formatUserProfile } from '../utils.js';
 
 export const orderRepository = {
   db: defaultDb as unknown as DbClient,
@@ -598,18 +599,23 @@ export const orderRepository = {
       .where(inArray(orderItems.orderId, orderIds));
 
     // Aggregate items and user profiles into order objects
-    const items = ordersResult.map((o) => ({
-      ...o.order,
-      buyer: o.buyer,
-      seller: o.seller,
-      counterparty: params.role === 'seller' ? o.buyer : o.seller,
-      items: itemsResult
-        .filter((i) => i.orderItem.orderId === o.order.id)
-        .map((i) => ({
-          ...i.orderItem,
-          product: i.product,
-        })),
-    }));
+    const items = ordersResult.map((o) => {
+      const buyer = formatUserProfile(o.buyer);
+      const seller = formatUserProfile(o.seller);
+
+      return {
+        ...o.order,
+        buyer,
+        seller,
+        counterparty: params.role === 'seller' ? buyer : seller,
+        items: itemsResult
+          .filter((i) => i.orderItem.orderId === o.order.id)
+          .map((i) => ({
+            ...i.orderItem,
+            product: i.product,
+          })),
+      };
+    });
 
     return { items, total };
   },

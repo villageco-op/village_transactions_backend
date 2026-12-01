@@ -42,7 +42,13 @@ export const sellerRepository = {
         totalEarnedLifetime: sql<number | string | null>`SUM(${orders.totalAmount})`,
       })
       .from(orders)
-      .where(and(eq(orders.sellerId, sellerId), eq(orders.status, 'completed')));
+      .where(
+        and(
+          eq(orders.sellerId, sellerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      );
 
     const [weightAgg] = await this.db
       .select({

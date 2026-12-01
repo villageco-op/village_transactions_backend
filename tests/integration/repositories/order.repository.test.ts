@@ -532,12 +532,14 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
         name: 'List Buyer',
         image: 'https://example.com/buyer.jpg',
         organizationId: null,
-        address: '123 Buyer St',
-        zip: '10001',
-        country: 'USA',
-        state: 'NY',
-        lat: 40.7128,
-        lng: -74.006,
+        location: {
+          address: '123 Buyer St',
+          zip: '10001',
+          country: 'USA',
+          state: 'NY',
+          lat: 40.7128,
+          lng: -74.006,
+        },
       });
 
       // Verify Seller Profile Details
@@ -546,12 +548,14 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
         name: 'List Seller',
         image: 'https://example.com/seller.jpg',
         organizationId: null,
-        address: '456 Seller Rd',
-        zip: '90210',
-        country: 'USA',
-        state: 'CA',
-        lat: 34.0522,
-        lng: -118.2437,
+        location: {
+          address: '456 Seller Rd',
+          zip: '90210',
+          country: 'USA',
+          state: 'CA',
+          lat: 34.0522,
+          lng: -118.2437,
+        },
       });
 
       // Verify Counterparty mapping for buyer
