@@ -240,14 +240,23 @@ describe('CartService', () => {
   });
 
   describe('updateCartItem', () => {
-    it('should update item quantity and status', async () => {
+    it('should update item quantity and status and return the updated reservation', async () => {
       const resId = 'res_123';
       const payload = { quantityOz: 20, isSubscription: true };
-      vi.mocked(cartRepository.updateCartItem).mockResolvedValueOnce(true);
+      const updatedReservation = {
+        id: resId,
+        groupId: 'group_123',
+        buyerId: mockBuyerId,
+        productId: 'prod_123',
+        quantityOz: '20.00',
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      };
+
+      vi.mocked(cartRepository.updateCartItem).mockResolvedValueOnce(updatedReservation as any);
 
       const result = await updateCartItem(mockBuyerId, resId, payload);
 
-      expect(result).toBe(true);
+      expect(result).toEqual(updatedReservation);
       expect(cartRepository.updateCartItem).toHaveBeenCalledWith(mockBuyerId, resId, payload);
     });
   });

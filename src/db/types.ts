@@ -36,3 +36,4 @@ export type FulfillmentType = InferEnum<typeof schema.fulfillmentTypeEnum>;
 export type Produce = InferSelectModel<typeof schema.produce>;
 export type Invite = InferSelectModel<typeof schema.invites>;
 export type NewInvite = InferInsertModel<typeof schema.invites>;
+export type CartReservation = InferSelectModel<typeof schema.cartReservations>;

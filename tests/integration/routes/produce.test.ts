@@ -8,6 +8,7 @@ import {
 } from '../../test-utils/testcontainer-db.js';
 import { produceRepository } from '../../../src/repositories/produce.repository.js';
 import { users, produce, orderItems, orders, subscriptions } from '../../../src/db/schema.js';
+import { cartRepository } from '../../../src/repositories/cart.repository.js';
 import { subscriptionRepository } from '../../../src/repositories/subscription.repository.js';
 import { orderRepository } from '../../../src/repositories/order.repository.js';
 import { userRepository } from '../../../src/repositories/user.repository.js';
@@ -24,6 +25,7 @@ describe('Produce API Integration', { timeout: 60_000 }, () => {
     subscriptionRepository.setDb(testDb);
     orderRepository.setDb(testDb);
     userRepository.setDb(testDb);
+    cartRepository.setDb(testDb);
   });
 
   afterAll(async () => {

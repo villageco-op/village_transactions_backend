@@ -260,6 +260,13 @@
       "when": 1794493820558,
       "tag": "0036_steep_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796399775578,
+      "tag": "0037_harsh_slayback",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ import {
   time,
   primaryKey,
   doublePrecision,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const produceStatusEnum = pgEnum('produce_status', ['active', 'paused', 'deleted']);
@@ -213,21 +214,27 @@ export const produce = pgTable('produce', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 
-export const cartReservations = pgTable('cart_reservations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  groupId: uuid('group_id')
-    .notNull()
-    .references(() => cartGroups.id, { onDelete: 'cascade' }),
-  buyerId: text('buyer_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  productId: uuid('product_id')
-    .notNull()
-    .references(() => produce.id, { onDelete: 'cascade' }),
-  quantityOz: numeric('quantity_oz', { precision: 10, scale: 2 }).notNull(),
-  expiresAt: timestamp('expires_at').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
-});
+export const cartReservations = pgTable(
+  'cart_reservations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => cartGroups.id, { onDelete: 'cascade' }),
+    buyerId: text('buyer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => produce.id, { onDelete: 'cascade' }),
+    quantityOz: numeric('quantity_oz', { precision: 10, scale: 2 }).notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('cart_reservations_group_product_idx').on(table.groupId, table.productId),
+  ],
+);
 
 export const cartGroups = pgTable('cart_groups', {
   id: uuid('id').primaryKey().defaultRandom(),

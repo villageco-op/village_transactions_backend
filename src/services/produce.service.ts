@@ -1,5 +1,6 @@
 import type { ProduceType } from '../db/types.js';
 import { type AppLogger, noopLogger } from '../interfaces/logger.interface.js';
+import { cartRepository } from '../repositories/cart.repository.js';
 import { orderRepository } from '../repositories/order.repository.js';
 import { produceRepository } from '../repositories/produce.repository.js';
 import { subscriptionRepository } from '../repositories/subscription.repository.js';
@@ -164,14 +165,19 @@ export async function getProduceList(params: {
 }) {
   const { items, total } = await produceRepository.getList(params);
 
-  const data = items.map((item) => {
-    const { images, ...rest } = item;
-    return {
-      ...rest,
-      thumbnail: images && images.length > 0 ? images[0] : null,
-      distance: item.distance !== null ? Number(item.distance) : null,
-    };
-  });
+  const data = await Promise.all(
+    items.map(async (item) => {
+      const { images, ...rest } = item;
+      const reservedQuantity = await cartRepository.getReservedQuantityOz(item.id);
+      const calculatedQuantity = Math.max(0, Number(item.amount) - reservedQuantity).toFixed(2);
+      return {
+        ...rest,
+        thumbnail: images && images.length > 0 ? images[0] : null,
+        distance: item.distance !== null ? Number(item.distance) : null,
+        amount: calculatedQuantity.toString(),
+      };
+    }),
+  );
 
   return {
     data,
@@ -246,7 +252,11 @@ export async function getProduceMap(params: {
     }
   >();
 
-  for (const item of items) {
+  const reservedQuantities = await Promise.all(
+    items.map((item) => cartRepository.getReservedQuantityOz(item.id)),
+  );
+
+  for (const [index, item] of items.entries()) {
     if (!sellerGroups.has(item.sellerId)) {
       sellerGroups.set(item.sellerId, {
         sellerId: item.sellerId,
@@ -258,13 +268,19 @@ export async function getProduceMap(params: {
     }
 
     const group = sellerGroups.get(item.sellerId)!;
+    const reservedQuantity = reservedQuantities[index];
+    const computedAvailableInventory = Math.max(
+      0,
+      Number(item.availableInventory) - reservedQuantity,
+    ).toFixed(2);
+
     group.produce.push({
       id: item.id,
       name: item.name,
       type: item.type,
       thumbnail: item.images && item.images.length > 0 ? item.images[0] : null,
       price: item.price,
-      availableInventory: item.availableInventory,
+      availableInventory: computedAvailableInventory.toString(),
       availableBy: item.availableBy,
       seasonStart: item.seasonStart,
       seasonEnd: item.seasonEnd,
@@ -445,5 +461,15 @@ export async function getSellerProduceListings(
  * @returns The produce listing with seller details, or undefined if not found
  */
 export async function getProduceListing(id: string) {
-  return await produceRepository.getById(id);
+  const listing = await produceRepository.getById(id);
+  if (!listing) return undefined;
+  const reservedQuantity = await cartRepository.getReservedQuantityOz(listing.id);
+  const computedAvailableInventory = Math.max(
+    0,
+    Number(listing.totalOzInventory) - reservedQuantity,
+  ).toFixed(2);
+  return {
+    ...listing,
+    totalOzInventory: computedAvailableInventory.toString(),
+  };
 }
