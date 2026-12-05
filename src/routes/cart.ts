@@ -3,7 +3,7 @@ import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
-import { NotFoundError } from '../lib/errors.js';
+import { BadRequestError, NotFoundError } from '../lib/errors.js';
 import {
   AddToCartSchema,
   GetCartResponseSchema,
@@ -87,6 +87,10 @@ cartRoute.openapi(
           },
         },
       },
+      400: {
+        description: 'Bad Request',
+        content: { 'application/json': { schema: ErrorResponseSchema } },
+      },
       401: {
         description: 'Unauthorized',
         content: { 'application/json': { schema: ErrorResponseSchema } },
@@ -120,6 +124,11 @@ cartRoute.openapi(
       if (error instanceof NotFoundError) {
         log.warn({ productId: body.productId }, 'Attempted to add non-existent product');
         return c.json({ error: error.message }, 404);
+      }
+
+      if (error instanceof BadRequestError) {
+        log.warn({ produceId: body.productId }, 'Attempted to exceed available inventory');
+        return c.json({ error: error.message }, 400);
       }
 
       throw error;
@@ -199,6 +208,10 @@ cartRoute.openapi(
         description: 'Updated successfully',
         content: { 'application/json': { schema: SuccessResponseSchema } },
       },
+      400: {
+        description: 'Bad Request',
+        content: { 'application/json': { schema: ErrorResponseSchema } },
+      },
       401: {
         description: 'Unauthorized',
         content: { 'application/json': { schema: ErrorResponseSchema } },
@@ -225,15 +238,24 @@ cartRoute.openapi(
       action: 'updateCartItem',
     });
 
-    const success = await updateCartItem(userId, reservationId, body);
+    try {
+      await updateCartItem(userId, reservationId, body);
 
-    if (!success) {
-      log.warn('Update failed: reservation expired or ownership mismatch');
-      return c.json({ error: 'Reservation not found or expired' }, 404);
+      log.info({ updates: Object.keys(body) }, 'Updated cart item quantity/status');
+      return c.json({ success: true }, 200);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        log.warn({ reservationId: reservationId }, 'Attempted to update non-existent reservation');
+        return c.json({ error: error.message }, 404);
+      }
+
+      if (error instanceof BadRequestError) {
+        log.warn({ reservationId: reservationId }, 'Attempted to exceed available inventory');
+        return c.json({ error: error.message }, 400);
+      }
+
+      throw error;
     }
-
-    log.info({ updates: Object.keys(body) }, 'Updated cart item quantity/status');
-    return c.json({ success: true }, 200);
   },
 );
 
