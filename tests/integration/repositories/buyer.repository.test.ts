@@ -234,12 +234,12 @@ describe('BuyerRepository - Integration', { timeout: 60_000 }, () => {
       const metrics = await buyerRepository.getDashboardMetrics(BUYER_ID);
 
       // Spend Aggregations
-      // Current Month: orderCurrent1 ($20) + orderCurrent2 ($30) + orderPending2 ($100) = $150
-      expect(Number(metrics.spendAgg?.spendThisMonth)).toBe(150);
+      // Current Month: orderCurrent1 ($20) + orderCurrent2 ($30) = $50
+      expect(Number(metrics.spendAgg?.spendThisMonth)).toBe(50);
 
       // Weight Aggregations
-      // Current Week: orderCurrent1 (20oz) + orderCurrent2 (15oz) + orderPending2 (50oz) = 85oz
-      expect(Number(metrics.weightAgg?.ozThisWeek)).toBe(85);
+      // Current Week: orderCurrent1 (20oz) + orderCurrent2 (15oz) = 35oz
+      expect(Number(metrics.weightAgg?.ozThisWeek)).toBe(35);
     });
 
     it('should correctly calculate grower distances and flag local growers', async () => {

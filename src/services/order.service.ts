@@ -199,7 +199,7 @@ export async function rescheduleOrder(
  * Gets historical or active orders for a user with pagination.
  * @param userId - The ID of the user requesting their orders
  * @param role - Whether the user is acting as a 'buyer' or 'seller'
- * @param status - Optional status to filter by
+ * @param statuses - Optional statuses to filter by
  * @param timeframe - Optional timeframe string (e.g. "30days")
  * @param productId - Optionaly get only reviews connected to a product
  * @param page - Current page number
@@ -211,7 +211,7 @@ export async function rescheduleOrder(
 export async function getOrders(
   userId: string,
   role: 'buyer' | 'seller',
-  status: OrderStatus | undefined,
+  statuses: OrderStatus[] | undefined,
   timeframe: string | undefined,
   productId: string | undefined,
   page: number,
@@ -231,7 +231,7 @@ export async function getOrders(
   const { items, total } = await orderRepository.getOrders({
     userId,
     role,
-    status,
+    statuses,
     timeframeDays,
     productId,
     limit,

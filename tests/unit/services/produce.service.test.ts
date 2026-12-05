@@ -12,6 +12,7 @@ import {
   updateProduceListing,
 } from '../../../src/services/produce.service.js';
 import * as subscriptionService from '../../../src/services/subscription.service.js';
+import { cartRepository } from '../../../src/repositories/cart.repository.js';
 import { produceRepository } from '../../../src/repositories/produce.repository.js';
 import { subscriptionRepository } from '../../../src/repositories/subscription.repository.js';
 import { orderRepository } from '../../../src/repositories/order.repository.js';
@@ -39,6 +40,12 @@ vi.mock('../../../src/repositories/order.repository.js', () => ({
 vi.mock('../../../src/repositories/subscription.repository.js', () => ({
   subscriptionRepository: {
     getActiveSubscriptionsForProducts: vi.fn(),
+  },
+}));
+
+vi.mock('../../../src/repositories/cart.repository.js', () => ({
+  cartRepository: {
+    getReservedQuantityOz: vi.fn(),
   },
 }));
 
@@ -224,6 +231,7 @@ describe('ProduceService - deleteProduceListing', () => {
 describe('ProduceService - getProduceList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValue(0);
   });
 
   it('should format repository results, extracting the thumbnail, parsing distance, and returning pagination meta', async () => {
@@ -234,7 +242,7 @@ describe('ProduceService - getProduceList', () => {
           id: 'prod_1',
           name: 'Apples',
           price: '0.50',
-          amount: '100',
+          amount: '100.00',
           images: ['https://example.com/apple1.jpg', 'https://example.com/apple2.jpg'],
           isSubscribable: true,
           availableBy: mockDbDate,
@@ -246,7 +254,7 @@ describe('ProduceService - getProduceList', () => {
           id: 'prod_2',
           name: 'Oranges',
           price: '0.75',
-          amount: '50',
+          amount: '50.00',
           images: [],
           isSubscribable: false,
           availableBy: mockDbDate,
@@ -259,6 +267,9 @@ describe('ProduceService - getProduceList', () => {
     };
 
     vi.mocked(produceRepository.getList).mockResolvedValueOnce(mockRepoResponse as any);
+    vi.mocked(cartRepository.getReservedQuantityOz)
+      .mockResolvedValueOnce(15)
+      .mockResolvedValueOnce(10);
 
     const result = await getProduceList({
       lat: 40.0,
@@ -275,12 +286,15 @@ describe('ProduceService - getProduceList', () => {
       limit: 20,
       offset: 20,
     });
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledTimes(2);
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenNthCalledWith(1, 'prod_1');
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenNthCalledWith(2, 'prod_2');
 
     expect(result.data[0]).toEqual({
       id: 'prod_1',
       name: 'Apples',
       price: '0.50',
-      amount: '100',
+      amount: '85.00',
       isSubscribable: true,
       availableBy: mockDbDate,
       sellerId: 'user_1',
@@ -293,7 +307,7 @@ describe('ProduceService - getProduceList', () => {
       id: 'prod_2',
       name: 'Oranges',
       price: '0.75',
-      amount: '50',
+      amount: '40.00',
       isSubscribable: false,
       availableBy: mockDbDate,
       sellerId: 'user_2',
@@ -308,6 +322,39 @@ describe('ProduceService - getProduceList', () => {
       limit: 20,
       totalPages: 3, // Math.ceil(45 / 20)
     });
+  });
+
+  it('should clamp available quantity to 0 when reserved quantity exceeds listing amount', async () => {
+    const mockDbDate = new Date();
+    const mockRepoResponse = {
+      items: [
+        {
+          id: 'prod_over_reserved',
+          name: 'Strawberries',
+          price: '0.80',
+          amount: '25',
+          images: ['https://example.com/berries.jpg'],
+          isSubscribable: false,
+          availableBy: mockDbDate,
+          sellerId: 'user_4',
+          sellerName: 'Farmer Sam',
+          distance: '2.0',
+        },
+      ],
+      total: 1,
+    };
+
+    vi.mocked(produceRepository.getList).mockResolvedValueOnce(mockRepoResponse as any);
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValueOnce(40);
+
+    const result = await getProduceList({
+      page: 1,
+      limit: 10,
+      offset: 0,
+    });
+
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledWith('prod_over_reserved');
+    expect(result.data[0].amount).toBe('0.00');
   });
 
   it('should format repository results, pass all new filters, and return pagination meta', async () => {
@@ -373,7 +420,7 @@ describe('ProduceService - getProduceList', () => {
       id: 'prod_1',
       name: 'Apples',
       price: '0.50',
-      amount: '100',
+      amount: '100.00',
       isSubscribable: true,
       availableBy: mockDbDate,
       sellerId: 'user_1',
@@ -428,7 +475,7 @@ describe('ProduceService - getProduceList', () => {
       id: 'prod_1',
       name: 'Bananas',
       price: '0.30',
-      amount: '200',
+      amount: '200.00',
       isSubscribable: false,
       availableBy: mockDbDate,
       sellerId: 'user_3',
@@ -449,9 +496,10 @@ describe('ProduceService - getProduceList', () => {
 describe('ProduceService - getProduceMap', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValue(0);
   });
 
-  it('should correctly group items by sellerId and map all required produce fields', async () => {
+  it('should correctly group items by sellerId, subtract reserved quantities, and map all required produce fields', async () => {
     const mockDate1 = new Date('2024-05-10T10:00:00Z');
     const mockDate2 = new Date('2024-10-15T10:00:00Z');
 
@@ -507,6 +555,10 @@ describe('ProduceService - getProduceMap', () => {
     ];
 
     vi.mocked(produceRepository.getMapItems).mockResolvedValueOnce(mockRepoResponse as any);
+    vi.mocked(cartRepository.getReservedQuantityOz)
+      .mockResolvedValueOnce(25)
+      .mockResolvedValueOnce(12.5)
+      .mockResolvedValueOnce(5);
 
     const result = await getProduceMap({
       lat: 40.0,
@@ -523,6 +575,10 @@ describe('ProduceService - getProduceMap', () => {
       search: 'App',
       isSubscribable: 'true',
     });
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledTimes(3);
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenNthCalledWith(1, 'prod_1');
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenNthCalledWith(2, 'prod_2');
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenNthCalledWith(3, 'prod_3');
 
     expect(result).toHaveLength(2);
 
@@ -539,7 +595,7 @@ describe('ProduceService - getProduceMap', () => {
       type: 'stone_fruits',
       thumbnail: 'https://example.com/apple1.jpg',
       price: '4.50',
-      availableInventory: '100.00',
+      availableInventory: '75.00',
       availableBy: mockDate1,
       seasonStart: '2024-04-01',
       seasonEnd: '2024-06-30',
@@ -552,7 +608,7 @@ describe('ProduceService - getProduceMap', () => {
       type: 'root_vegetables',
       thumbnail: null,
       price: '2.00',
-      availableInventory: '50.00',
+      availableInventory: '37.50',
       availableBy: mockDate2,
       seasonStart: '2024-09-01',
       seasonEnd: '2024-11-30',
@@ -565,6 +621,51 @@ describe('ProduceService - getProduceMap', () => {
     expect(seller2?.lng).toBe(-71.0);
     expect(seller2?.name).toBe('Jane');
     expect(seller2?.produce).toHaveLength(1);
+    expect(seller2?.produce[0]).toEqual({
+      id: 'prod_3',
+      name: 'Oranges',
+      type: 'citrus',
+      thumbnail: 'https://example.com/orange.jpg',
+      price: '3.00',
+      availableInventory: '15.00',
+      availableBy: mockDate1,
+      seasonStart: '2024-01-01',
+      seasonEnd: '2024-12-31',
+      isSubscribable: null,
+    });
+  });
+
+  it('should clamp availableInventory to 0 when reserved quantity exceeds listed inventory', async () => {
+    const mockDate = new Date('2024-05-10T10:00:00Z');
+    const mockRepoResponse = [
+      {
+        id: 'prod_over_reserved',
+        name: 'Peaches',
+        type: 'stone_fruits',
+        images: ['https://example.com/peaches.jpg'],
+        price: '5.00',
+        availableInventory: '15.00',
+        availableBy: mockDate,
+        seasonStart: '2024-06-01',
+        seasonEnd: '2024-08-31',
+        isSubscribable: false,
+        sellerId: 'user_1',
+        sellerName: 'Joe',
+        lat: 40.0,
+        lng: -70.0,
+      },
+    ];
+
+    vi.mocked(produceRepository.getMapItems).mockResolvedValueOnce(mockRepoResponse as any);
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValueOnce(30);
+
+    const result = await getProduceMap({
+      lat: 40.0,
+      lng: -70.0,
+    });
+
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledWith('prod_over_reserved');
+    expect(result[0].produce[0].availableInventory).toBe('0.00');
   });
 });
 
@@ -770,9 +871,10 @@ describe('ProduceService - getSellerProduceListings', () => {
 describe('ProduceService - getProduceListing', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValue(0);
   });
 
-  it('should return a produce listing with seller details when found', async () => {
+  it('should return a produce listing with seller details and subtract reserved quantity when found', async () => {
     const mockDbResult = {
       id: 'prod_123',
       sellerId: 'user_123',
@@ -788,12 +890,42 @@ describe('ProduceService - getProduceListing', () => {
     };
 
     vi.mocked(produceRepository.getById).mockResolvedValueOnce(mockDbResult as any);
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValueOnce(20);
 
     const result = await getProduceListing('prod_123');
 
-    expect(result).toEqual(mockDbResult);
+    expect(result).toEqual({
+      ...mockDbResult,
+      totalOzInventory: '80.00',
+    });
     expect(produceRepository.getById).toHaveBeenCalledWith('prod_123');
     expect(produceRepository.getById).toHaveBeenCalledTimes(1);
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledWith('prod_123');
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledTimes(1);
+  });
+
+  it('should clamp totalOzInventory to 0 when reserved quantity exceeds totalOzInventory', async () => {
+    const mockDbResult = {
+      id: 'prod_over_reserved',
+      sellerId: 'user_123',
+      title: 'Heirloom Tomatoes',
+      produceType: 'nightshades',
+      pricePerOz: '0.75',
+      totalOzInventory: '15',
+      seller: {
+        id: 'user_123',
+        name: 'Farmer Joe',
+        image: 'https://example.com/joe.jpg',
+      },
+    };
+
+    vi.mocked(produceRepository.getById).mockResolvedValueOnce(mockDbResult as any);
+    vi.mocked(cartRepository.getReservedQuantityOz).mockResolvedValueOnce(35);
+
+    const result = await getProduceListing('prod_over_reserved');
+
+    expect(cartRepository.getReservedQuantityOz).toHaveBeenCalledWith('prod_over_reserved');
+    expect(result?.totalOzInventory).toBe('0.00');
   });
 
   it('should return undefined when the listing is not found', async () => {
@@ -803,6 +935,7 @@ describe('ProduceService - getProduceListing', () => {
 
     expect(result).toBeUndefined();
     expect(produceRepository.getById).toHaveBeenCalledWith('missing_prod_999');
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
   });
 
   it('should propagate repository errors upward', async () => {
@@ -810,5 +943,6 @@ describe('ProduceService - getProduceListing', () => {
     vi.mocked(produceRepository.getById).mockRejectedValueOnce(dbError);
 
     await expect(getProduceListing('prod_123')).rejects.toThrow('Database connection lost');
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
   });
 });

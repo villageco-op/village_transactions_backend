@@ -131,7 +131,7 @@ export async function releaseExpiredCarts(): Promise<number> {
  * @param buyerId - User's unique ID injected by auth session
  * @param reservationId - The unique ID of the reservation to update
  * @param data - The update payload
- * @returns A boolean indicating whether the update was successful
+ * @returns The updated cart reservation
  */
 export async function updateCartItem(
   buyerId: string,

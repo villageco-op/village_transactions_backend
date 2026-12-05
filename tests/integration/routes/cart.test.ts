@@ -80,6 +80,56 @@ describe('Cart API Integration', { timeout: 60_000 }, () => {
         .where(eq(cartGroups.id, dbRes.groupId));
       expect(dbGroup.sellerId).toBe(SELLER_ID);
     });
+
+    it('should return 400 when requested quantity exceeds total inventory', async () => {
+      const res = await authedRequest(
+        '/api/cart/add',
+        {
+          method: 'POST',
+          body: JSON.stringify({ productId, quantityOz: 55, isSubscription: false }),
+        },
+        { id: TEST_BUYER_ID },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('Requested quantity (55 oz) exceeds available inventory (50 oz)');
+
+      const reservations = await testDb
+        .select()
+        .from(cartReservations)
+        .where(eq(cartReservations.productId, productId));
+      expect(reservations).toHaveLength(0);
+    });
+
+    it('should return 400 when requested quantity exceeds remaining inventory after another buyer reservation', async () => {
+      const otherBuyerId = 'api_buyer_other';
+      await testDb.insert(users).values({
+        id: otherBuyerId,
+        email: 'other.buyer@example.com',
+        lat: 40.0,
+        lng: -73.0,
+      });
+
+      await cartRepository.addToCart(otherBuyerId, {
+        productId,
+        quantityOz: 40,
+        isSubscription: false,
+      });
+
+      const res = await authedRequest(
+        '/api/cart/add',
+        {
+          method: 'POST',
+          body: JSON.stringify({ productId, quantityOz: 15, isSubscription: false }),
+        },
+        { id: TEST_BUYER_ID },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('Requested quantity (15 oz) exceeds available inventory (10 oz)');
+    });
   });
 
   describe('GET /api/cart', () => {
@@ -213,6 +263,103 @@ describe('Cart API Integration', { timeout: 60_000 }, () => {
         .from(cartReservations)
         .where(eq(cartReservations.id, initial.id));
       expect(updatedRes.groupId).not.toBe(initial.groupId); // Verified group changed
+    });
+
+    it('should return 400 when updated quantity exceeds total inventory', async () => {
+      const SELLER_ID = 's_over_1';
+      await testDb.insert(users).values([{ id: SELLER_ID, name: 'S1', email: 'o1@ex.com' }]);
+      const [p] = await testDb
+        .insert(produce)
+        .values({
+          sellerId: SELLER_ID,
+          title: 'Item',
+          pricePerOz: '1',
+          totalOzInventory: '10',
+          harvestFrequencyDays: 7,
+          status: 'active',
+          seasonStart: '2024-01-01',
+          seasonEnd: '2024-12-31',
+        })
+        .returning();
+
+      const initial = await cartRepository.addToCart(TEST_BUYER_ID, {
+        productId: p.id,
+        quantityOz: 3,
+        isSubscription: false,
+      });
+
+      const res = await authedRequest(
+        `/api/cart/update/${initial.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ quantityOz: 12 }),
+        },
+        { id: TEST_BUYER_ID },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('Requested quantity (12 oz) exceeds available inventory (10 oz)');
+
+      const [unchangedRes] = await testDb
+        .select()
+        .from(cartReservations)
+        .where(eq(cartReservations.id, initial.id));
+      expect(unchangedRes.quantityOz).toBe('3.00');
+    });
+
+    it('should return 400 when updated quantity exceeds remaining inventory held by another buyer', async () => {
+      const SELLER_ID = 's_over_2';
+      const OTHER_BUYER_ID = 'api_buyer_other_upd';
+      await testDb.insert(users).values([
+        { id: SELLER_ID, name: 'S2', email: 'o2@ex.com' },
+        { id: OTHER_BUYER_ID, email: 'other.upd@example.com', lat: 40.0, lng: -73.0 },
+      ]);
+      const [p] = await testDb
+        .insert(produce)
+        .values({
+          sellerId: SELLER_ID,
+          title: 'Item',
+          pricePerOz: '1',
+          totalOzInventory: '10',
+          harvestFrequencyDays: 7,
+          status: 'active',
+          seasonStart: '2024-01-01',
+          seasonEnd: '2024-12-31',
+        })
+        .returning();
+
+      const initial = await cartRepository.addToCart(TEST_BUYER_ID, {
+        productId: p.id,
+        quantityOz: 2,
+        isSubscription: false,
+      });
+
+      await cartRepository.addToCart(OTHER_BUYER_ID, {
+        productId: p.id,
+        quantityOz: 6,
+        isSubscription: false,
+      });
+
+      // 10 total - 6 reserved by OTHER_BUYER_ID = 4 oz available
+      const res = await authedRequest(
+        `/api/cart/update/${initial.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ quantityOz: 5 }),
+        },
+        { id: TEST_BUYER_ID },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBe('Requested quantity (5 oz) exceeds available inventory (4 oz)');
+
+      const [unchangedRes] = await testDb
+        .select()
+        .from(cartReservations)
+        .where(eq(cartReservations.id, initial.id));
+      expect(unchangedRes.quantityOz).toBe('2.00');
     });
   });
 

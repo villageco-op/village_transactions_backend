@@ -462,6 +462,7 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
           zip: '10001',
           country: 'USA',
           state: 'NY',
+          city: 'New York',
           lat: '40.7128',
           lng: '-74.0060',
         },
@@ -474,6 +475,7 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
           zip: '90210',
           country: 'USA',
           state: 'CA',
+          city: 'Sacramento',
           lat: '34.0522',
           lng: '-118.2437',
         },
@@ -532,12 +534,15 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
         name: 'List Buyer',
         image: 'https://example.com/buyer.jpg',
         organizationId: null,
-        address: '123 Buyer St',
-        zip: '10001',
-        country: 'USA',
-        state: 'NY',
-        lat: 40.7128,
-        lng: -74.006,
+        location: {
+          address: '123 Buyer St',
+          zip: '10001',
+          country: 'USA',
+          state: 'NY',
+          city: 'New York',
+          lat: 40.7128,
+          lng: -74.006,
+        },
       });
 
       // Verify Seller Profile Details
@@ -546,12 +551,15 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
         name: 'List Seller',
         image: 'https://example.com/seller.jpg',
         organizationId: null,
-        address: '456 Seller Rd',
-        zip: '90210',
-        country: 'USA',
-        state: 'CA',
-        lat: 34.0522,
-        lng: -118.2437,
+        location: {
+          address: '456 Seller Rd',
+          zip: '90210',
+          country: 'USA',
+          state: 'CA',
+          city: 'Sacramento',
+          lat: 34.0522,
+          lng: -118.2437,
+        },
       });
 
       // Verify Counterparty mapping for buyer
@@ -617,7 +625,7 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
       const { items: pendingOrders, total: pendingTotal } = await orderRepository.getOrders({
         userId: buyerId,
         role: 'buyer',
-        status: 'pending',
+        statuses: ['pending'],
         limit: 10,
         offset: 0,
       });
@@ -629,7 +637,7 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
       const { items: completedOrders, total: completedTotal } = await orderRepository.getOrders({
         userId: buyerId,
         role: 'buyer',
-        status: 'completed',
+        statuses: ['completed'],
         limit: 10,
         offset: 0,
       });
@@ -771,6 +779,67 @@ describe('OrderRepository - Integration', { timeout: 60_000 }, () => {
         type: 'fruit',
         images: ['https://example.com/apple.jpg'],
       });
+    });
+
+    it('should correctly filter orders by multiple statuses', async () => {
+      const buyerId = 'b_list_multi_status';
+      const sellerId = 's_list_multi_status';
+
+      await testDb.insert(users).values([
+        { id: buyerId, email: 'bmulti@test.com' },
+        { id: sellerId, email: 'smulti@test.com' },
+      ]);
+
+      await testDb.insert(orders).values([
+        {
+          buyerId,
+          sellerId,
+          status: 'pending',
+          totalAmount: '10.00',
+          fulfillmentType: 'pickup',
+          scheduledTime: new Date(),
+          paymentMethod: 'card',
+        },
+        {
+          buyerId,
+          sellerId,
+          status: 'paid',
+          totalAmount: '15.00',
+          fulfillmentType: 'delivery',
+          scheduledTime: new Date(),
+          paymentMethod: 'card',
+        },
+        {
+          buyerId,
+          sellerId,
+          status: 'completed',
+          totalAmount: '20.00',
+          fulfillmentType: 'pickup',
+          scheduledTime: new Date(),
+          paymentMethod: 'card',
+        },
+        {
+          buyerId,
+          sellerId,
+          status: 'canceled',
+          totalAmount: '25.00',
+          fulfillmentType: 'pickup',
+          scheduledTime: new Date(),
+          paymentMethod: 'card',
+        },
+      ]);
+
+      const { items, total } = await orderRepository.getOrders({
+        userId: buyerId,
+        role: 'buyer',
+        statuses: ['pending', 'paid'],
+        limit: 10,
+        offset: 0,
+      });
+
+      expect(total).toBe(2);
+      expect(items).toHaveLength(2);
+      expect(items.map((o) => o.status).sort()).toEqual(['paid', 'pending']);
     });
   });
 

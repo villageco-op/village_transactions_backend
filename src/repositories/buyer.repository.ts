@@ -1,4 +1,4 @@
-import { eq, and, sql, ne } from 'drizzle-orm';
+import { eq, and, sql, not } from 'drizzle-orm';
 
 import { db as defaultDb } from '../db/index.js';
 import { users, orders, orderItems, produce } from '../db/schema.js';
@@ -34,7 +34,11 @@ export const buyerRepository = {
     search?: string,
     distanceFilter?: { lat: number; lng: number; maxDistance: number },
   ) {
-    const conditions = [eq(orders.buyerId, buyerId), eq(orders.status, 'completed')];
+    const conditions = [
+      eq(orders.buyerId, buyerId),
+      not(eq(orders.status, 'pending')),
+      not(eq(orders.status, 'canceled')),
+    ];
     const now = new Date();
 
     if (search) {
@@ -125,7 +129,13 @@ export const buyerRepository = {
       .from(orders)
       .innerJoin(users, eq(orders.sellerId, users.id))
       .innerJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .where(and(eq(orders.buyerId, buyerId), eq(orders.status, 'completed')))
+      .where(
+        and(
+          eq(orders.buyerId, buyerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      )
       .groupBy(orders.id, orders.totalAmount, users.city, users.location);
 
     return { orders: ordersData };
@@ -145,7 +155,13 @@ export const buyerRepository = {
         >`SUM(CASE WHEN date_trunc('month', ${orders.createdAt}) = date_trunc('month', ${now}::timestamp) THEN ${orders.totalAmount} ELSE 0 END)`,
       })
       .from(orders)
-      .where(and(eq(orders.buyerId, buyerId), ne(orders.status, 'canceled')));
+      .where(
+        and(
+          eq(orders.buyerId, buyerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      );
 
     const [weightAgg] = await this.db
       .select({
@@ -155,7 +171,13 @@ export const buyerRepository = {
       })
       .from(orders)
       .innerJoin(orderItems, eq(orders.id, orderItems.orderId))
-      .where(and(eq(orders.buyerId, buyerId), ne(orders.status, 'canceled')));
+      .where(
+        and(
+          eq(orders.buyerId, buyerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      );
 
     const growers = await this.db
       .select({
@@ -170,7 +192,13 @@ export const buyerRepository = {
       })
       .from(users)
       .innerJoin(orders, eq(users.id, orders.sellerId))
-      .where(and(eq(orders.buyerId, buyerId), ne(orders.status, 'canceled')))
+      .where(
+        and(
+          eq(orders.buyerId, buyerId),
+          not(eq(orders.status, 'pending')),
+          not(eq(orders.status, 'canceled')),
+        ),
+      )
       .groupBy(users.id, users.location, users.city);
 
     return { spendAgg, weightAgg, growers };

@@ -1,10 +1,10 @@
-import { eq, lt, and, notInArray } from 'drizzle-orm';
+import { eq, lt, and, notInArray, lte, sql, gt, ne, getTableColumns } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { db as defaultDb } from '../db/index.js';
 import { cartGroups, cartReservations, produce, users } from '../db/schema.js';
 import type { DbClient } from '../db/types.js';
-import { NotFoundError } from '../lib/errors.js';
+import { BadRequestError, NotFoundError } from '../lib/errors.js';
 import type { AddToCartPayload, UpdateCartPayload } from '../schemas/cart.schema.js';
 
 export const cartRepository = {
@@ -27,59 +27,100 @@ export const cartRepository = {
    * @returns The newly created cart reservation record
    */
   async addToCart(buyerId: string, data: AddToCartPayload) {
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+    const addedQuantity = data.quantityOz.toString();
 
-    // Get the product to know the seller and frequency
-    const [productInfo] = await this.db
-      .select()
+    const [productLookup] = await this.db
+      .select({ id: produce.id })
       .from(produce)
       .where(eq(produce.id, data.productId));
 
-    if (!productInfo) {
+    if (!productLookup) {
       throw new NotFoundError(`Product with ID ${data.productId} not found`);
     }
 
-    const frequencyDays = data.isSubscription ? productInfo.harvestFrequencyDays : 0;
+    return await this.db.transaction(async (tx) => {
+      const [productInfo] = await tx
+        .select()
+        .from(produce)
+        .where(eq(produce.id, data.productId))
+        .for('update');
 
-    // Find existing group or create one
-    let [group] = await this.db
-      .select()
-      .from(cartGroups)
-      .where(
-        and(
-          eq(cartGroups.buyerId, buyerId),
-          eq(cartGroups.sellerId, productInfo.sellerId),
-          eq(cartGroups.isSubscription, data.isSubscription),
-          eq(cartGroups.frequencyDays, frequencyDays),
-        ),
-      );
+      if (!productInfo) {
+        throw new NotFoundError(`Product with ID ${data.productId} not found`);
+      }
 
-    if (!group) {
-      [group] = await this.db
-        .insert(cartGroups)
+      const resolvedFrequencyDays = data.isSubscription ? productInfo.harvestFrequencyDays : 0;
+
+      let [group] = await tx
+        .select()
+        .from(cartGroups)
+        .where(
+          and(
+            eq(cartGroups.buyerId, buyerId),
+            eq(cartGroups.sellerId, productInfo.sellerId),
+            eq(cartGroups.isSubscription, data.isSubscription),
+            eq(cartGroups.frequencyDays, resolvedFrequencyDays),
+          ),
+        );
+
+      if (!group) {
+        [group] = await tx
+          .insert(cartGroups)
+          .values({
+            buyerId,
+            sellerId: productInfo.sellerId,
+            isSubscription: data.isSubscription,
+            frequencyDays: resolvedFrequencyDays,
+            fulfillmentType: 'pickup',
+          })
+          .returning();
+      }
+
+      await tx
+        .delete(cartReservations)
+        .where(
+          and(
+            eq(cartReservations.groupId, group.id),
+            eq(cartReservations.productId, data.productId),
+            lte(cartReservations.expiresAt, now),
+          ),
+        );
+
+      const totalReservedOz = await this.getReservedQuantityOz(data.productId, {
+        now,
+        db: tx,
+      });
+      const totalInventoryOz = Number(productInfo.totalOzInventory);
+      const availableToAddOz = Math.max(0, totalInventoryOz - totalReservedOz);
+
+      if (data.quantityOz > availableToAddOz) {
+        throw new BadRequestError(
+          `Requested quantity (${data.quantityOz} oz) exceeds available inventory (${availableToAddOz} oz)`,
+        );
+      }
+
+      const [reservation] = await tx
+        .insert(cartReservations)
         .values({
+          groupId: group.id,
           buyerId,
-          sellerId: productInfo.sellerId,
-          isSubscription: data.isSubscription,
-          frequencyDays,
-          fulfillmentType: 'pickup',
+          productId: data.productId,
+          quantityOz: addedQuantity,
+          expiresAt,
+        })
+        .onConflictDoUpdate({
+          target: [cartReservations.groupId, cartReservations.productId],
+          set: {
+            quantityOz: sql`${cartReservations.quantityOz} + ${addedQuantity}`,
+            expiresAt,
+          },
         })
         .returning();
-    }
 
-    // Add the reservation attached to the group
-    const [reservation] = await this.db
-      .insert(cartReservations)
-      .values({
-        groupId: group.id,
-        buyerId,
-        productId: data.productId,
-        quantityOz: data.quantityOz.toString(),
-        expiresAt,
-      })
-      .returning();
-
-    return reservation;
+      return reservation;
+    });
   },
 
   /**
@@ -106,11 +147,16 @@ export const cartRepository = {
     const sellerAlias = alias(users, 'seller_users');
     const buyerAlias = alias(users, 'buyer_users');
 
+    const adjustedTotalOzInventory = sql<string>`GREATEST(0, (${produce.totalOzInventory}::numeric - ${cartReservations.quantityOz}::numeric))::numeric(10, 2)::text`;
+
     return await this.db
       .select({
         group: cartGroups,
         reservation: cartReservations,
-        product: produce,
+        product: {
+          ...getTableColumns(produce),
+          totalOzInventory: adjustedTotalOzInventory,
+        },
         seller: {
           id: sellerAlias.id,
           name: sellerAlias.name,
@@ -190,83 +236,105 @@ export const cartRepository = {
    * @param buyerId - The ID of the user who owns the reservation
    * @param reservationId - The unique ID of the reservation
    * @param data - The update payload
-   * @returns A boolean indicating if the reservation was successfully updated
+   * @returns The updated cart reservation
    */
-  async updateCartItem(
-    buyerId: string,
-    reservationId: string,
-    data: UpdateCartPayload,
-  ): Promise<boolean> {
-    // Fetch the current reservation, its group, and the product
-    const [existing] = await this.db
-      .select({
-        reservation: cartReservations,
-        group: cartGroups,
-        product: produce,
-      })
-      .from(cartReservations)
-      .innerJoin(cartGroups, eq(cartReservations.groupId, cartGroups.id))
-      .innerJoin(produce, eq(cartReservations.productId, produce.id))
-      .where(and(eq(cartReservations.id, reservationId), eq(cartReservations.buyerId, buyerId)));
+  async updateCartItem(buyerId: string, reservationId: string, data: UpdateCartPayload) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
 
-    if (!existing) return false;
+    return await this.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          reservation: cartReservations,
+          group: cartGroups,
+          product: produce,
+        })
+        .from(cartReservations)
+        .innerJoin(cartGroups, eq(cartReservations.groupId, cartGroups.id))
+        .innerJoin(produce, eq(cartReservations.productId, produce.id))
+        .where(and(eq(cartReservations.id, reservationId), eq(cartReservations.buyerId, buyerId)));
 
-    let targetGroupId = existing.group.id;
-
-    // If the user toggled the subscription status, we must move it to the correct group
-    if (
-      data.isSubscription !== undefined &&
-      data.isSubscription !== existing.group.isSubscription
-    ) {
-      const newFrequency = data.isSubscription ? existing.product.harvestFrequencyDays : 0;
-
-      // Look for an existing group that matches this new configuration
-      let [newGroup] = await this.db
-        .select()
-        .from(cartGroups)
-        .where(
-          and(
-            eq(cartGroups.buyerId, buyerId),
-            eq(cartGroups.sellerId, existing.group.sellerId),
-            eq(cartGroups.isSubscription, data.isSubscription),
-            eq(cartGroups.frequencyDays, newFrequency),
-          ),
-        );
-
-      // Create it if it doesn't exist, carrying over their fulfillment preference
-      if (!newGroup) {
-        [newGroup] = await this.db
-          .insert(cartGroups)
-          .values({
-            buyerId,
-            sellerId: existing.group.sellerId,
-            isSubscription: data.isSubscription,
-            frequencyDays: newFrequency,
-            fulfillmentType: existing.group.fulfillmentType,
-          })
-          .returning();
+      if (!existing) {
+        throw new NotFoundError(`Reservation with ID ${reservationId} not found`);
       }
 
-      targetGroupId = newGroup.id;
-    }
+      const [lockedProduct] = await tx
+        .select()
+        .from(produce)
+        .where(eq(produce.id, existing.reservation.productId))
+        .for('update');
 
-    // Update the reservation with the new quantity, target group, and extended expiration
-    const updateData: Partial<typeof cartReservations.$inferInsert> = {
-      groupId: targetGroupId,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-    };
+      const productRecord = lockedProduct ?? existing.product;
+      const totalInventoryOz = Number(productRecord.totalOzInventory);
+      const nextQuantityOz =
+        data.quantityOz !== undefined ? data.quantityOz : Number(existing.reservation.quantityOz);
 
-    if (data.quantityOz !== undefined) {
-      updateData.quantityOz = data.quantityOz.toString();
-    }
+      const reservedByOthersOz = await this.getReservedQuantityOz(existing.reservation.productId, {
+        excludeReservationId: reservationId,
+        now,
+        db: tx,
+      });
+      const availableForItemOz = Math.max(0, totalInventoryOz - reservedByOthersOz);
 
-    const updated = await this.db
-      .update(cartReservations)
-      .set(updateData)
-      .where(and(eq(cartReservations.id, reservationId), eq(cartReservations.buyerId, buyerId)))
-      .returning({ id: cartReservations.id });
+      if (nextQuantityOz > availableForItemOz) {
+        throw new BadRequestError(
+          `Requested quantity (${nextQuantityOz} oz) exceeds available inventory (${availableForItemOz} oz)`,
+        );
+      }
 
-    return updated.length > 0;
+      let targetGroupId = existing.group.id;
+
+      if (
+        data.isSubscription !== undefined &&
+        data.isSubscription !== existing.group.isSubscription
+      ) {
+        const newFrequency = data.isSubscription ? productRecord.harvestFrequencyDays : 0;
+
+        let [newGroup] = await tx
+          .select()
+          .from(cartGroups)
+          .where(
+            and(
+              eq(cartGroups.buyerId, buyerId),
+              eq(cartGroups.sellerId, existing.group.sellerId),
+              eq(cartGroups.isSubscription, data.isSubscription),
+              eq(cartGroups.frequencyDays, newFrequency),
+            ),
+          );
+
+        if (!newGroup) {
+          [newGroup] = await tx
+            .insert(cartGroups)
+            .values({
+              buyerId,
+              sellerId: existing.group.sellerId,
+              isSubscription: data.isSubscription,
+              frequencyDays: newFrequency,
+              fulfillmentType: existing.group.fulfillmentType,
+            })
+            .returning();
+        }
+
+        targetGroupId = newGroup.id;
+      }
+
+      const updateData: Partial<typeof cartReservations.$inferInsert> = {
+        groupId: targetGroupId,
+        expiresAt,
+      };
+
+      if (data.quantityOz !== undefined) {
+        updateData.quantityOz = data.quantityOz.toString();
+      }
+
+      const [updated] = await tx
+        .update(cartReservations)
+        .set(updateData)
+        .where(and(eq(cartReservations.id, reservationId), eq(cartReservations.buyerId, buyerId)))
+        .returning();
+
+      return updated;
+    });
   },
 
   /**
@@ -291,5 +359,45 @@ export const cartRepository = {
   async getCheckoutGroup(buyerId: string, groupId: string) {
     const activeCart = await this.getActiveCart(buyerId);
     return activeCart.filter((row) => row.group.id === groupId);
+  },
+
+  /**
+   * Returns the total active reserved quantity (in oz) for a produce listing.
+   * Optionally excludes a specific reservation ID (useful when updating an existing item).
+   * @param productId - The product Id
+   * @param options - Optional params
+   * @param options.excludeReservationId - Reservation to exclude from quantity calculation
+   * @param options.now - Current time override
+   * @param options.db - Db override for transactions
+   * @returns The reserved quantity
+   */
+  async getReservedQuantityOz(
+    productId: string,
+    options?: {
+      excludeReservationId?: string;
+      now?: Date;
+      db?: DbClient;
+    },
+  ): Promise<number> {
+    const executor = options?.db ?? this.db;
+    const now = options?.now ?? new Date();
+
+    const conditions = [
+      eq(cartReservations.productId, productId),
+      gt(cartReservations.expiresAt, now),
+    ];
+
+    if (options?.excludeReservationId) {
+      conditions.push(ne(cartReservations.id, options.excludeReservationId));
+    }
+
+    const [row] = await executor
+      .select({
+        totalReserved: sql<string>`coalesce(sum(${cartReservations.quantityOz}), 0)::text`,
+      })
+      .from(cartReservations)
+      .where(and(...conditions));
+
+    return Number(row?.totalReserved ?? 0);
   },
 };

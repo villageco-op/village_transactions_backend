@@ -44,13 +44,38 @@ export const ReportOrderStatusBodySchema = z
   })
   .openapi('ReportOrderStatusPayload');
 
+const StatusFilterSchema = z
+  .preprocess((val) => {
+    if (val === undefined || val === null || val === '') {
+      return undefined;
+    }
+    if (Array.isArray(val)) {
+      return val
+        .flatMap((v) => String(v).split(','))
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    if (typeof val === 'string') {
+      return val
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    return val;
+  }, z.array(OrderStatusSchema).min(1).optional())
+  .openapi({
+    description:
+      'Optional order status or comma-separated / repeated statuses (e.g., "pending,paid")',
+    example: ['pending', 'paid'],
+  });
+
 export const GetOrdersQuerySchema = z
   .object({
     role: z.enum(['buyer', 'seller']).openapi({
       description: 'The perspective from which to fetch orders',
       example: 'buyer',
     }),
-    status: OrderStatusSchema.optional(),
+    status: StatusFilterSchema,
     timeframe: z.string().optional().openapi({
       description: 'Optional timeframe filter (e.g., "7d", "30d", or ISO range)',
       example: 'recent',

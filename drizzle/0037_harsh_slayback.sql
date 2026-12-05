@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "cart_reservations_group_product_idx" ON "cart_reservations" USING btree ("group_id","product_id");

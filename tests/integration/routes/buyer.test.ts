@@ -273,11 +273,11 @@ describe('Buyer API Integration', { timeout: 60_000 }, () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as BuyerDashboardResponse;
 
-      // Assert Volume (Order 2 + Order 3 = 32oz + 16oz = 48oz = 3 lbs this week)
-      expect(body.onOrderThisWeekLbs).toBe(3);
+      // Assert Volume (Order 2 = 32oz = 2 lbs this week)
+      expect(body.onOrderThisWeekLbs).toBe(2);
 
-      // Assert Spend (Order 2 + Order 3 = $32 + $16 = $48 this month)
-      expect(body.totalSpendThisMonth).toBe(48);
+      // Assert Spend (Order 2 = $32 this month)
+      expect(body.totalSpendThisMonth).toBe(32);
 
       expect(body.localGrowersSupplying).toBe(1); // Farm 1 is in same city / <50 mi
 
