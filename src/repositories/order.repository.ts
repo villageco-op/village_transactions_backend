@@ -196,6 +196,10 @@ export const orderRepository = {
 
       const { sub, product } = subRecord;
 
+      const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+      const baseScheduledTime = sub.nextDeliveryDate ?? new Date();
+      const scheduledTime = new Date(baseScheduledTime.getTime() + FORTY_EIGHT_HOURS_MS);
+
       const [newOrder] = await tx
         .insert(orders)
         .values({
@@ -205,7 +209,7 @@ export const orderRepository = {
           stripeReceiptUrl: payload.stripeReceiptUrl,
           paymentMethod: 'card',
           fulfillmentType: sub.fulfillmentType,
-          scheduledTime: sub.nextDeliveryDate || new Date(),
+          scheduledTime,
           status: 'paid',
           totalAmount: payload.totalAmount.toString(),
         })
