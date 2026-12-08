@@ -170,7 +170,7 @@ export async function rescheduleOrder(
     throw new HTTPException(404, { message: 'Unauthorized' });
   }
 
-  if (order.status !== 'pending') {
+  if (order.status !== 'pending' && order.status !== 'paid') {
     log.warn({ status: order.status }, 'Attempted to reschedule non-pending order');
     throw new HTTPException(400, { message: 'Only pending orders can be rescheduled' });
   }

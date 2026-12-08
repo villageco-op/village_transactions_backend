@@ -715,11 +715,13 @@ describe('StripeService - createCheckoutSession', () => {
 
     await createCheckoutSession(mockBuyerId, mockPayload);
 
-    // Should fall back to FAKE_NOW
+    // Should fall back to FAKE_NOW + 48 hours
+    const now = new Date(FAKE_NOW);
+    const fallBackDate = new Date(now.getTime() + 48 * 60 * 60 * 1000);
     expect(mockStripe.checkout.sessions.create).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: expect.objectContaining({
-          scheduledTime: new Date(FAKE_NOW).toISOString(),
+          scheduledTime: fallBackDate.toISOString(),
         }),
       }),
     );

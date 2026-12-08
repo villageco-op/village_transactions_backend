@@ -111,10 +111,12 @@ export async function createCheckoutSession(
   log.setBindings({ sellerId: seller?.id, isSubscription: group.isSubscription });
 
   const now = new Date();
-  const latestAvailableBy = new Date(
-    Math.max(...groupRows.map((r) => r.product.availableBy.getTime())),
-  );
-  const scheduledTime = latestAvailableBy > now ? latestAvailableBy : now;
+  const defaultScheduledTime = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+  const timestamps = groupRows.map((r) => r.product.availableBy.getTime());
+  const latestAvailableBy = timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null;
+
+  const scheduledTime =
+    latestAvailableBy && latestAvailableBy > now ? latestAvailableBy : defaultScheduledTime;
 
   const SUBSCRIPTION_DISCOUNT_PERCENT = parseFloat(
     process.env.SUBSCRIPTION_DISCOUNT_PERCENT || '10',
