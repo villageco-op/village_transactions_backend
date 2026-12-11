@@ -48,13 +48,31 @@ describe('Cron API Integration', { timeout: 60_000 }, () => {
         })
         .returning();
 
-      const [p] = await testDb
+      const [p1, p2, p3] = await testDb
         .insert(produce)
         .values([
           {
             sellerId: SELLER_ID,
             title: 'Test Apples',
             pricePerOz: '0.20',
+            totalOzInventory: '50',
+            harvestFrequencyDays: 1,
+            seasonStart: '2024-01-01',
+            seasonEnd: '2024-12-31',
+          },
+          {
+            sellerId: SELLER_ID,
+            title: 'Test Pears',
+            pricePerOz: '0.25',
+            totalOzInventory: '50',
+            harvestFrequencyDays: 1,
+            seasonStart: '2024-01-01',
+            seasonEnd: '2024-12-31',
+          },
+          {
+            sellerId: SELLER_ID,
+            title: 'Test Carrots',
+            pricePerOz: '0.15',
             totalOzInventory: '50',
             harvestFrequencyDays: 1,
             seasonStart: '2024-01-01',
@@ -67,23 +85,23 @@ describe('Cron API Integration', { timeout: 60_000 }, () => {
 
       await testDb.insert(cartReservations).values([
         {
-          groupId: group.id, // Linked to group
+          groupId: group.id,
           buyerId: BUYER_ID,
-          productId: p.id,
+          productId: p1.id,
           quantityOz: '1.00',
           expiresAt: new Date(now.getTime() - 10000), // Expired
         },
         {
           groupId: group.id,
           buyerId: BUYER_ID,
-          productId: p.id,
+          productId: p2.id,
           quantityOz: '2.00',
           expiresAt: new Date(now.getTime() - 10000), // Expired
         },
         {
           groupId: group.id,
           buyerId: BUYER_ID,
-          productId: p.id,
+          productId: p3.id,
           quantityOz: '3.00',
           expiresAt: new Date(now.getTime() + 60000), // Valid
         },
@@ -106,6 +124,7 @@ describe('Cron API Integration', { timeout: 60_000 }, () => {
       // Verify reservations
       const items = await testDb.select().from(cartReservations);
       expect(items).toHaveLength(1);
+      expect(items[0].productId).toBe(p3.id);
       expect(items[0].quantityOz).toBe('3.00');
 
       // Verify the group still exists because 1 item remains

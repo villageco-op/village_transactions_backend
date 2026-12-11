@@ -102,13 +102,21 @@ export async function createCheckoutSession(
   const isSub = group.isSubscription;
   const freq = group.frequencyDays;
 
+  if (seller.id === buyerId) {
+    throw new HTTPException(400, {
+      message: 'It is not possible to create an order for your own listing.',
+    });
+  }
+
   log.setBindings({ sellerId: seller?.id, isSubscription: group.isSubscription });
 
   const now = new Date();
-  const latestAvailableBy = new Date(
-    Math.max(...groupRows.map((r) => r.product.availableBy.getTime())),
-  );
-  const scheduledTime = latestAvailableBy > now ? latestAvailableBy : now;
+  const defaultScheduledTime = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+  const timestamps = groupRows.map((r) => r.product.availableBy.getTime());
+  const latestAvailableBy = timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null;
+
+  const scheduledTime =
+    latestAvailableBy && latestAvailableBy > now ? latestAvailableBy : defaultScheduledTime;
 
   const SUBSCRIPTION_DISCOUNT_PERCENT = parseFloat(
     process.env.SUBSCRIPTION_DISCOUNT_PERCENT || '10',
@@ -200,7 +208,7 @@ export async function createCheckoutSession(
     line_items: lineItems,
     mode: isSub ? 'subscription' : 'payment',
     success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${appUrl}/buyer/browse`,
+    cancel_url: `${appUrl}/shop/browse`,
     metadata: {
       buyerId,
       sellerId: seller.id,

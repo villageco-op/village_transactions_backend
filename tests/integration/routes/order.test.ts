@@ -104,6 +104,80 @@ describe('Order API Integration', { timeout: 60_000 }, () => {
     expect(Array.isArray(body.data)).toBe(true);
   });
 
+  it('GET /api/orders should filter by comma-separated multiple statuses', async () => {
+    await testDb.insert(orders).values({
+      buyerId: BUYER_ID,
+      sellerId: SELLER_ID,
+      stripeSessionId: 'cs_integration_paid',
+      status: 'paid',
+      fulfillmentType: 'pickup',
+      scheduledTime: new Date(),
+      totalAmount: '24.00',
+      paymentMethod: 'card',
+    });
+
+    await testDb.insert(orders).values({
+      buyerId: BUYER_ID,
+      sellerId: SELLER_ID,
+      stripeSessionId: 'cs_integration_canceled',
+      status: 'canceled',
+      fulfillmentType: 'pickup',
+      scheduledTime: new Date(),
+      totalAmount: '30.00',
+      paymentMethod: 'card',
+    });
+
+    const res = await authedRequest(
+      '/api/orders?role=buyer&status=pending,paid',
+      {},
+      { id: BUYER_ID },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.meta.total).toBe(2);
+    expect(body.data).toHaveLength(2);
+    expect(body.data.map((o: { status: string }) => o.status).sort()).toEqual(['paid', 'pending']);
+  });
+
+  it('GET /api/orders should filter by repeated status query parameters', async () => {
+    await testDb.insert(orders).values({
+      buyerId: BUYER_ID,
+      sellerId: SELLER_ID,
+      stripeSessionId: 'cs_integration_completed',
+      status: 'completed',
+      fulfillmentType: 'delivery',
+      scheduledTime: new Date(),
+      totalAmount: '18.00',
+      paymentMethod: 'card',
+    });
+
+    const res = await authedRequest(
+      '/api/orders?role=buyer&status=pending&status=completed',
+      {},
+      { id: BUYER_ID },
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.meta.total).toBe(2);
+    expect(body.data).toHaveLength(2);
+    expect(body.data.map((o: { status: string }) => o.status).sort()).toEqual([
+      'completed',
+      'pending',
+    ]);
+  });
+
+  it('GET /api/orders should return 400 for an invalid status value', async () => {
+    const res = await authedRequest(
+      '/api/orders?role=buyer&status=pending,not_a_real_status',
+      {},
+      { id: BUYER_ID },
+    );
+
+    expect(res.status).toBe(400);
+  });
+
   it('PUT /api/orders/:id/schedule should return 200 and trigger notification', async () => {
     const newTime = new Date('2025-12-01T14:00:00Z').toISOString();
 

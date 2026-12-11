@@ -281,8 +281,18 @@ describe('SubscriptionService - getSubscriptions', () => {
         {
           subscription: { id: 'sub_1', stripeSubscriptionId: 'stripe_1', status: 'active' } as any,
           product: { id: 'prod_1', sellerId: 'seller_1' } as any,
-          buyer: { id: 'buyer_1', name: 'Buyer', email: 'b@test.com' } as any,
-          seller: { id: 'seller_1', name: 'Seller', email: 's@test.com' } as any,
+          buyer: {
+            id: 'buyer_1',
+            name: 'Buyer',
+            email: 'b@test.com',
+            image: 'https://image-1.jpg',
+          } as any,
+          seller: {
+            id: 'seller_1',
+            name: 'Seller',
+            email: 's@test.com',
+            image: 'https://image-2.jpg',
+          } as any,
         },
       ],
     });
@@ -310,6 +320,7 @@ describe('SubscriptionService - getSubscriptions', () => {
       id: 'buyer_1',
       name: 'Buyer',
       email: 'b@test.com',
+      image: 'https://image-1.jpg',
     });
   });
 });
