@@ -488,9 +488,16 @@ describe('ProduceRepository - Integration', { timeout: 120_000 }, () => {
     });
   });
 
-  it('should return undefined when retrieving a non-existent produce ID', async () => {
+  it('getById should return undefined when retrieving a non-existent produce ID', async () => {
     const fakeId = '00000000-0000-0000-0000-000000000000';
     const item = await produceRepository.getById(fakeId);
+
+    expect(item).toBeUndefined();
+  });
+
+  it('getRawById should return undefined when retrieving a non-existent produce ID', async () => {
+    const fakeId = '00000000-0000-0000-0000-000000000000';
+    const item = await produceRepository.getRawById(fakeId);
 
     expect(item).toBeUndefined();
   });

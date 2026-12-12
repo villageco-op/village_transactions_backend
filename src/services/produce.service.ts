@@ -456,6 +456,22 @@ export async function getSellerProduceListings(
 }
 
 /**
+ * Retrieves raw details for a specific produce listing owned by a seller.
+ * @param id - The ID of the listing to retrieve
+ * @param sellerId - The authenticated seller's user ID
+ * @returns The listing or undefined if not found/not owned
+ */
+export async function getSellerProduceListing(id: string, sellerId: string) {
+  const listing = await produceRepository.getRawById(id);
+
+  if (!listing || listing.sellerId !== sellerId) {
+    return undefined;
+  }
+
+  return listing;
+}
+
+/**
  * Retrieves details for a specific produce listing.
  * @param id - The ID of the listing to retrieve
  * @returns The produce listing with seller details, or undefined if not found

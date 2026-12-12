@@ -1071,6 +1071,118 @@ describe('Produce API Integration', { timeout: 60_000 }, () => {
     });
   });
 
+  describe('GET /api/produce/me/:id', () => {
+    const OTHER_SELLER_ID = 'another_seller_xyz';
+
+    beforeEach(async () => {
+      await testDb.insert(users).values([
+        {
+          id: OTHER_SELLER_ID,
+          name: 'Another Seller',
+          email: 'another@example.com',
+        },
+      ]);
+    });
+
+    it('should return 200 and the raw listing owned by the authenticated seller without seller details', async () => {
+      const [dbProduce] = await testDb
+        .insert(produce)
+        .values({
+          sellerId: TEST_USER_ID,
+          title: 'Seller Carrots',
+          produceType: 'produce_vegetables',
+          pricePerOz: '0.50',
+          totalOzInventory: '100',
+          harvestFrequencyDays: 7,
+          seasonStart: '2024-01-01',
+          seasonEnd: '2024-12-31',
+          status: 'active',
+        })
+        .returning();
+
+      const res = await authedRequest(
+        `/api/produce/me/${dbProduce.id}`,
+        { method: 'GET' },
+        { id: TEST_USER_ID },
+      );
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+
+      expect(data.id).toBe(dbProduce.id);
+      expect(data.sellerId).toBe(TEST_USER_ID);
+      expect(data.title).toBe('Seller Carrots');
+      expect(data.totalOzInventory).toBe('100.00');
+      expect(data.seller).toBeUndefined();
+    });
+
+    it('should return 404 when the listing is owned by another seller', async () => {
+      const [otherListing] = await testDb
+        .insert(produce)
+        .values({
+          sellerId: OTHER_SELLER_ID,
+          title: 'Other Seller Kale',
+          produceType: 'produce_vegetables',
+          pricePerOz: '0.40',
+          totalOzInventory: '80',
+          harvestFrequencyDays: 5,
+          seasonStart: '2024-01-01',
+          seasonEnd: '2024-12-31',
+        })
+        .returning();
+
+      const res = await authedRequest(
+        `/api/produce/me/${otherListing.id}`,
+        { method: 'GET' },
+        { id: TEST_USER_ID },
+      );
+
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body.error).toBe('Listing not found');
+    });
+
+    it('should return 404 when the listing does not exist', async () => {
+      const randomValidUuid = crypto.randomUUID();
+
+      const res = await authedRequest(
+        `/api/produce/me/${randomValidUuid}`,
+        { method: 'GET' },
+        { id: TEST_USER_ID },
+      );
+
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body.error).toBe('Listing not found');
+    });
+
+    it('should return 401 when unauthenticated', async () => {
+      const randomValidUuid = crypto.randomUUID();
+
+      const res = await authedRequest(
+        `/api/produce/me/${randomValidUuid}`,
+        { method: 'GET' },
+        { id: '' },
+      );
+
+      expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.error).toBe('Unauthorized');
+    });
+
+    it('should return 400 for an invalid ID parameter format', async () => {
+      const res = await authedRequest(
+        '/api/produce/me/not-a-valid-id',
+        { method: 'GET' },
+        { id: TEST_USER_ID },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toBeDefined();
+    });
+  });
+
   describe('GET /api/produce/:id', () => {
     it('should return 200 and the produce details for a valid ID (publicly accessible)', async () => {
       const [dbProduce] = await testDb
