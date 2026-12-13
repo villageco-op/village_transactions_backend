@@ -6,6 +6,7 @@ import {
   getSubscriptions,
   updateSubscription,
   batchCancelProductSubscriptions,
+  assertNoActiveSubscription,
 } from '../../../src/services/subscription.service.js';
 import { subscriptionRepository } from '../../../src/repositories/subscription.repository.js';
 import { sendPushNotification } from '../../../src/services/notification.service.js';
@@ -25,6 +26,7 @@ vi.mock('../../../src/repositories/subscription.repository.js', () => ({
     querySubscriptions: vi.fn(),
     getSubscriptionsByProduct: vi.fn(),
     updateSubscriptionData: vi.fn(),
+    findActiveByBuyerAndProductId: vi.fn(),
   },
 }));
 
@@ -393,5 +395,72 @@ describe('SubscriptionService - batchCancelProductSubscriptions', () => {
     await expect(batchCancelProductSubscriptions(mockProductId, mockReason)).resolves.not.toThrow();
 
     expect(subscriptionRepository.updateSubscriptionData).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('SubscriptionService - assertNoActiveSubscription', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should resolve without throwing when no active subscription exists', async () => {
+    vi.mocked(subscriptionRepository.findActiveByBuyerAndProductId).mockResolvedValueOnce(
+      null as any,
+    );
+
+    await expect(
+      assertNoActiveSubscription('buyer_1', 'prod_1', 'Organic Carrots'),
+    ).resolves.toBeUndefined();
+
+    expect(subscriptionRepository.findActiveByBuyerAndProductId).toHaveBeenCalledWith(
+      'buyer_1',
+      'prod_1',
+    );
+  });
+
+  it('should throw 400 with the product title when an active subscription already exists', async () => {
+    vi.mocked(subscriptionRepository.findActiveByBuyerAndProductId).mockResolvedValueOnce({
+      id: 'sub_123',
+    });
+
+    await expect(
+      assertNoActiveSubscription('buyer_1', 'prod_1', 'Organic Carrots'),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'You already have an active subscription for Organic Carrots.',
+    });
+  });
+
+  it('should fall back to "this product" in the error message when productTitle is omitted', async () => {
+    vi.mocked(subscriptionRepository.findActiveByBuyerAndProductId).mockResolvedValueOnce({
+      id: 'sub_123',
+    });
+
+    await expect(assertNoActiveSubscription('buyer_1', 'prod_1')).rejects.toMatchObject({
+      status: 400,
+      message: 'You already have an active subscription for this product.',
+    });
+  });
+
+  it('should log a warning with subscription details when blocking a duplicate subscription', async () => {
+    vi.mocked(subscriptionRepository.findActiveByBuyerAndProductId).mockResolvedValueOnce({
+      id: 'sub_123',
+    });
+
+    const mockLog = {
+      warn: vi.fn(),
+      info: vi.fn(),
+      error: vi.fn(),
+      debug: vi.fn(),
+    } as any;
+
+    await expect(
+      assertNoActiveSubscription('buyer_1', 'prod_1', 'Organic Carrots', mockLog),
+    ).rejects.toThrow(HTTPException);
+
+    expect(mockLog.warn).toHaveBeenCalledWith(
+      { buyerId: 'buyer_1', productId: 'prod_1', subscriptionId: 'sub_123' },
+      'Blocked duplicate subscription attempt',
+    );
   });
 });

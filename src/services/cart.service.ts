@@ -1,3 +1,5 @@
+import { HTTPException } from 'hono/http-exception';
+
 import type { ScheduleType } from '../db/types.js';
 import { type AppLogger, noopLogger } from '../interfaces/logger.interface.js';
 import { cartRepository } from '../repositories/cart.repository.js';
@@ -9,13 +11,23 @@ import type {
 } from '../schemas/cart.schema.js';
 import { calculateDistanceMiles } from '../utils.js';
 
+import { assertNoActiveSubscription } from './subscription.service.js';
+
 /**
  * Creates a new cart reservation for the authenticated buyer.
  * @param buyerId - User's unique ID injected by auth session
  * @param data - The add-to-cart payload from the request body
+ * @param log - App logger that defaults to a blank logger
  * @returns The newly created cart reservation data
  */
-export async function addToCart(buyerId: string, data: AddToCartPayload) {
+export async function addToCart(
+  buyerId: string,
+  data: AddToCartPayload,
+  log: AppLogger = noopLogger,
+) {
+  if (data.isSubscription) {
+    await assertNoActiveSubscription(buyerId, data.productId, undefined, log);
+  }
   return await cartRepository.addToCart(buyerId, data);
 }
 
@@ -131,13 +143,25 @@ export async function releaseExpiredCarts(): Promise<number> {
  * @param buyerId - User's unique ID injected by auth session
  * @param reservationId - The unique ID of the reservation to update
  * @param data - The update payload
+ * @param log - App logger that defaults to a blank logger
  * @returns The updated cart reservation
  */
 export async function updateCartItem(
   buyerId: string,
   reservationId: string,
   data: UpdateCartPayload,
+  log: AppLogger = noopLogger,
 ) {
+  if (data.isSubscription === true) {
+    const reservation = await cartRepository.findReservationById(reservationId);
+
+    if (!reservation) {
+      log.warn({ buyerId, reservationId }, 'Update cart blocked: reservation not found for buyer');
+      throw new HTTPException(404, { message: 'Cart reservation not found.' });
+    }
+
+    await assertNoActiveSubscription(buyerId, reservation.productId, undefined, log);
+  }
   return await cartRepository.updateCartItem(buyerId, reservationId, data);
 }
 

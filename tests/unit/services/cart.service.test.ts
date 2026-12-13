@@ -1,4 +1,6 @@
+import { HTTPException } from 'hono/http-exception';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
 import {
   addToCart,
   getCart,
@@ -7,8 +9,13 @@ import {
   updateCartItem,
   updateCartGroup,
 } from '../../../src/services/cart.service.js';
+import { assertNoActiveSubscription } from '../../../src/services/subscription.service.js';
 import { cartRepository } from '../../../src/repositories/cart.repository.js';
 import { ScheduleType } from '../../../src/db/types.js';
+
+vi.mock('../../../src/services/subscription.service.js', () => ({
+  assertNoActiveSubscription: vi.fn(),
+}));
 
 vi.mock('../../../src/repositories/cart.repository.js', () => ({
   cartRepository: {
@@ -18,6 +25,7 @@ vi.mock('../../../src/repositories/cart.repository.js', () => ({
     releaseExpiredCarts: vi.fn(),
     updateCartItem: vi.fn(),
     updateGroupFulfillment: vi.fn(),
+    findReservationById: vi.fn(),
   },
 }));
 
@@ -56,6 +64,71 @@ describe('CartService', () => {
 
       expect(result).toEqual(mockReservation);
       expect(cartRepository.addToCart).toHaveBeenCalledWith(mockBuyerId, mockPayload);
+    });
+
+    it('should check for an active subscription when isSubscription is true', async () => {
+      const subPayload = {
+        productId: 'prod_123',
+        quantityOz: 10.5,
+        isSubscription: true,
+      };
+      const mockReservation = {
+        id: 'res_999',
+        groupId: 'group_abc',
+        buyerId: mockBuyerId,
+        productId: subPayload.productId,
+        quantityOz: '10.50',
+        expiresAt: new Date(),
+      };
+      const mockLog = { warn: vi.fn() } as any;
+
+      vi.mocked(assertNoActiveSubscription).mockResolvedValueOnce(undefined);
+      vi.mocked(cartRepository.addToCart).mockResolvedValueOnce(mockReservation as any);
+
+      const result = await addToCart(mockBuyerId, subPayload, mockLog);
+
+      expect(assertNoActiveSubscription).toHaveBeenCalledWith(
+        mockBuyerId,
+        subPayload.productId,
+        undefined,
+        mockLog,
+      );
+      expect(cartRepository.addToCart).toHaveBeenCalledWith(mockBuyerId, subPayload);
+      expect(result).toEqual(mockReservation);
+    });
+
+    it('should not call assertNoActiveSubscription when isSubscription is false', async () => {
+      const mockReservation = {
+        id: 'res_999',
+        groupId: 'group_abc',
+        buyerId: mockBuyerId,
+        productId: mockPayload.productId,
+        quantityOz: '10.50',
+        expiresAt: new Date(),
+      };
+
+      vi.mocked(cartRepository.addToCart).mockResolvedValueOnce(mockReservation as any);
+
+      await addToCart(mockBuyerId, mockPayload);
+
+      expect(assertNoActiveSubscription).not.toHaveBeenCalled();
+    });
+
+    it('should propagate error and not add to cart if assertNoActiveSubscription throws', async () => {
+      const subPayload = {
+        productId: 'prod_123',
+        quantityOz: 10.5,
+        isSubscription: true,
+      };
+
+      vi.mocked(assertNoActiveSubscription).mockRejectedValueOnce(
+        new HTTPException(400, {
+          message: 'You already have an active subscription for this product.',
+        }),
+      );
+
+      await expect(addToCart(mockBuyerId, subPayload)).rejects.toThrow(HTTPException);
+      expect(cartRepository.addToCart).not.toHaveBeenCalled();
     });
   });
 
@@ -252,12 +325,109 @@ describe('CartService', () => {
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       };
 
+      vi.mocked(cartRepository.findReservationById).mockResolvedValueOnce({
+        id: resId,
+        productId: 'prod_123',
+      } as any);
+      vi.mocked(assertNoActiveSubscription).mockResolvedValueOnce(undefined);
       vi.mocked(cartRepository.updateCartItem).mockResolvedValueOnce(updatedReservation as any);
 
       const result = await updateCartItem(mockBuyerId, resId, payload);
 
       expect(result).toEqual(updatedReservation);
       expect(cartRepository.updateCartItem).toHaveBeenCalledWith(mockBuyerId, resId, payload);
+    });
+
+    it('should update item quantity and status and return the updated reservation', async () => {
+      const resId = 'res_123';
+      const payload = { quantityOz: 20, isSubscription: true };
+      const updatedReservation = {
+        id: resId,
+        groupId: 'group_123',
+        buyerId: mockBuyerId,
+        productId: 'prod_123',
+        quantityOz: '20.00',
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      };
+
+      vi.mocked(cartRepository.findReservationById).mockResolvedValueOnce({
+        id: resId,
+        productId: 'prod_123',
+      } as any);
+      vi.mocked(assertNoActiveSubscription).mockResolvedValueOnce(undefined);
+      vi.mocked(cartRepository.updateCartItem).mockResolvedValueOnce(updatedReservation as any);
+
+      const result = await updateCartItem(mockBuyerId, resId, payload);
+
+      expect(cartRepository.findReservationById).toHaveBeenCalledWith(resId);
+      expect(assertNoActiveSubscription).toHaveBeenCalledWith(
+        mockBuyerId,
+        'prod_123',
+        undefined,
+        expect.anything(),
+      );
+      expect(cartRepository.updateCartItem).toHaveBeenCalledWith(mockBuyerId, resId, payload);
+      expect(result).toEqual(updatedReservation);
+    });
+
+    it('should throw 404 and log a warning when isSubscription is true and reservation is not found', async () => {
+      const resId = 'missing_res';
+      const payload = { quantityOz: 20, isSubscription: true };
+      const mockLog = { warn: vi.fn() } as any;
+
+      vi.mocked(cartRepository.findReservationById).mockResolvedValueOnce(null as any);
+
+      await expect(updateCartItem(mockBuyerId, resId, payload, mockLog)).rejects.toMatchObject({
+        status: 404,
+        message: 'Cart reservation not found.',
+      });
+
+      expect(mockLog.warn).toHaveBeenCalledWith(
+        { buyerId: mockBuyerId, reservationId: resId },
+        'Update cart blocked: reservation not found for buyer',
+      );
+      expect(assertNoActiveSubscription).not.toHaveBeenCalled();
+      expect(cartRepository.updateCartItem).not.toHaveBeenCalled();
+    });
+
+    it('should skip subscription check when isSubscription is not true', async () => {
+      const resId = 'res_123';
+      const payload = { quantityOz: 20, isSubscription: false };
+      const updatedReservation = {
+        id: resId,
+        groupId: 'group_123',
+        buyerId: mockBuyerId,
+        productId: 'prod_123',
+        quantityOz: '20.00',
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      };
+
+      vi.mocked(cartRepository.updateCartItem).mockResolvedValueOnce(updatedReservation as any);
+
+      const result = await updateCartItem(mockBuyerId, resId, payload);
+
+      expect(cartRepository.findReservationById).not.toHaveBeenCalled();
+      expect(assertNoActiveSubscription).not.toHaveBeenCalled();
+      expect(cartRepository.updateCartItem).toHaveBeenCalledWith(mockBuyerId, resId, payload);
+      expect(result).toEqual(updatedReservation);
+    });
+
+    it('should propagate error and not update cart item if assertNoActiveSubscription throws', async () => {
+      const resId = 'res_123';
+      const payload = { quantityOz: 20, isSubscription: true };
+
+      vi.mocked(cartRepository.findReservationById).mockResolvedValueOnce({
+        id: resId,
+        productId: 'prod_123',
+      } as any);
+      vi.mocked(assertNoActiveSubscription).mockRejectedValueOnce(
+        new HTTPException(400, {
+          message: 'You already have an active subscription for this product.',
+        }),
+      );
+
+      await expect(updateCartItem(mockBuyerId, resId, payload)).rejects.toThrow(HTTPException);
+      expect(cartRepository.updateCartItem).not.toHaveBeenCalled();
     });
   });
 

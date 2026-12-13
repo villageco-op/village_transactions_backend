@@ -117,7 +117,7 @@ cartRoute.openapi(
     });
 
     try {
-      const reservation = await addToCart(userId, body);
+      const reservation = await addToCart(userId, body, log);
       log.info({ reservationId: reservation.id }, 'Created product reservation');
       return c.json({ success: true, entityId: reservation.id }, 200);
     } catch (error) {
@@ -239,7 +239,7 @@ cartRoute.openapi(
     });
 
     try {
-      await updateCartItem(userId, reservationId, body);
+      await updateCartItem(userId, reservationId, body, log);
 
       log.info({ updates: Object.keys(body) }, 'Updated cart item quantity/status');
       return c.json({ success: true }, 200);
