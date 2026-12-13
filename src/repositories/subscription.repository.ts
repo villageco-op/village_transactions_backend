@@ -331,4 +331,26 @@ export const subscriptionRepository = {
 
     return newSubscription;
   },
+
+  /**
+   * Gets subscriptions matching a buyer Id and product Id.
+   * @param buyerId - The buyer Id
+   * @param productId - The product Id
+   * @returns The id of the first matching product or null
+   */
+  async findActiveByBuyerAndProductId(buyerId: string, productId: string) {
+    const [existing] = await this.db
+      .select({ id: subscriptions.id })
+      .from(subscriptions)
+      .where(
+        and(
+          eq(subscriptions.buyerId, buyerId),
+          eq(subscriptions.productId, productId),
+          inArray(subscriptions.status, ['active', 'paused']),
+        ),
+      )
+      .limit(1);
+
+    return existing ?? null;
+  },
 };

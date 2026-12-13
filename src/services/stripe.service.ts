@@ -10,6 +10,7 @@ import { userRepository } from '../repositories/user.repository.js';
 import { calculateDistanceMiles } from '../utils.js';
 
 import { sendPushNotification } from './notification.service.js';
+import { assertNoActiveSubscription } from './subscription.service.js';
 import { updateInternalStripeAccountId } from './user.service.js';
 
 type StripeClient = Pick<
@@ -106,6 +107,22 @@ export async function createCheckoutSession(
     throw new HTTPException(400, {
       message: 'It is not possible to create an order for your own listing.',
     });
+  }
+
+  if (isSub) {
+    if (groupRows.length > 1) {
+      throw new HTTPException(400, {
+        message: 'Cart groups with a subscription must only contain a single item.',
+      });
+    }
+
+    const subscriptionRow = groupRows[0];
+    await assertNoActiveSubscription(
+      buyerId,
+      subscriptionRow.product.id,
+      subscriptionRow.product.title,
+      log,
+    );
   }
 
   log.setBindings({ sellerId: seller?.id, isSubscription: group.isSubscription });

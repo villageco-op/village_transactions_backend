@@ -290,3 +290,35 @@ export async function batchCancelProductSubscriptions(
     log.info('Batch cancelation completed successfully');
   }
 }
+
+/**
+ * Checks if a subscription already exists matching the buyer
+ * and product. Throws 400 if a match is found.
+ * @param buyerId - The buyer Id
+ * @param productId - The product Id
+ * @param productTitle - The product title for the error message
+ * @param log - App logger that default to a blank logger
+ */
+export async function assertNoActiveSubscription(
+  buyerId: string,
+  productId: string,
+  productTitle?: string,
+  log: AppLogger = noopLogger,
+) {
+  const existingSub = await subscriptionRepository.findActiveByBuyerAndProductId(
+    buyerId,
+    productId,
+  );
+
+  if (existingSub) {
+    log.warn(
+      { buyerId, productId, subscriptionId: existingSub.id },
+      'Blocked duplicate subscription attempt',
+    );
+
+    const subject = productTitle ?? 'this product';
+    throw new HTTPException(400, {
+      message: `You already have an active subscription for ${subject}.`,
+    });
+  }
+}
