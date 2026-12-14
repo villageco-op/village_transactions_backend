@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -55,7 +56,7 @@ subscriptionsRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: subscriptionId } = c.req.valid('param');
@@ -108,7 +109,7 @@ subscriptionsRoute.openapi(
     const buyerId = authUser?.session?.user?.id;
 
     if (!buyerId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: subscriptionId } = c.req.valid('param');
@@ -158,7 +159,7 @@ subscriptionsRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const query = c.req.valid('query');

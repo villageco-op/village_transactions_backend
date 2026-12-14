@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -103,7 +104,7 @@ organizationsRoute.openapi(
     const authUser = c.get('authUser');
     const userId = authUser?.session?.user?.id;
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const payload = c.req.valid('json');
@@ -164,7 +165,7 @@ organizationsRoute.openapi(
   async (c) => {
     const authUser = c.get('authUser');
     if (!authUser?.session?.user?.id) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');
@@ -205,7 +206,7 @@ organizationsRoute.openapi(
   async (c) => {
     const authUser = c.get('authUser');
     if (!authUser?.session?.user?.id) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');
@@ -290,7 +291,7 @@ organizationsRoute.openapi(
     const authUser = c.get('authUser');
     const callerId = authUser?.session?.user?.id;
     if (!callerId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { userId } = c.req.valid('json');
@@ -345,7 +346,7 @@ organizationsRoute.openapi(
     const authUser = c.get('authUser');
     const callerId = authUser?.session?.user?.id;
     if (!callerId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { userId, role } = c.req.valid('json');
@@ -389,7 +390,7 @@ organizationsRoute.openapi(
   async (c) => {
     const authUser = c.get('authUser');
     if (!authUser?.session?.user?.id) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');

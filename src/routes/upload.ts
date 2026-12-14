@@ -1,6 +1,7 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
 import { put } from '@vercel/blob';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -46,14 +47,14 @@ uploadRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const body = c.req.valid('form');
     const file = body.file as File;
 
     if (!file.type.startsWith('image/')) {
-      return c.json({ error: 'File must be an image' }, 400);
+      throw new HTTPException(400, { message: 'File must be an image' });
     }
 
     const filename = `${userId}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;

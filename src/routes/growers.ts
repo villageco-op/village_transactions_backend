@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import { TAGS } from '../constants/tags.js';
 import { ErrorResponseSchema } from '../schemas/common.schema.js';
@@ -43,7 +44,7 @@ growersRoute.openapi(
       const sessionUserId = authUser?.session?.user?.id;
 
       if (buyerId !== sessionUserId) {
-        return c.json({ error: "You cannot filter by another user's history" }, 403);
+        throw new HTTPException(403, { message: "You cannot filter by another user's history" });
       }
     }
 
@@ -53,13 +54,10 @@ growersRoute.openapi(
       lat !== undefined && lng !== undefined && maxDistance !== undefined;
 
     if (hasLocationFilters && !hasCompleteLocationFilters) {
-      return c.json(
-        {
-          error:
-            'lat, lng, and maxDistance must all be provided together for bounding distance filtering.',
-        },
-        400,
-      );
+      throw new HTTPException(400, {
+        message:
+          'lat, lng, and maxDistance must all be provided together for bounding distance filtering.',
+      });
     }
 
     const mapGrowers = await getMapGrowers({

@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 import Stripe from 'stripe';
 
 import type { RouteEnv } from '../app.js';
@@ -28,7 +29,7 @@ stripeRoute.post('/webhook/account', async (c) => {
 
   if (!signature || !webhookSecret) {
     log.warn('Webhook received without signature or secret');
-    return c.json({ error: 'Missing stripe signature or secret' }, 400);
+    throw new HTTPException(400, { message: 'Missing stripe signature or secret' });
   }
 
   const rawBody = await c.req.text();
@@ -42,7 +43,7 @@ stripeRoute.post('/webhook/account', async (c) => {
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Unknown error';
     log.error({ error: errorMessage }, 'Webhook signature verification failed');
-    return c.json({ error: 'Webhook signature verification failed' }, 400);
+    throw new HTTPException(400, { message: 'Webhook signature verification failed' });
   }
 
   await processStripeWebhookEvent(event, log);
@@ -61,7 +62,7 @@ stripeRoute.post('/webhook/connect', async (c) => {
 
   if (!signature || !webhookSecret) {
     log.warn('Webhook received without signature or secret');
-    return c.json({ error: 'Missing stripe signature or secret' }, 400);
+    throw new HTTPException(400, { message: 'Missing stripe signature or secret' });
   }
 
   const rawBody = await c.req.text();
@@ -75,7 +76,7 @@ stripeRoute.post('/webhook/connect', async (c) => {
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : 'Unknown error';
     log.error({ error: errorMessage }, 'Webhook signature verification failed');
-    return c.json({ error: 'Webhook signature verification failed' }, 400);
+    throw new HTTPException(400, { message: 'Webhook signature verification failed' });
   }
 
   await processStripeWebhookEvent(event, log);
@@ -107,7 +108,7 @@ stripeRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({
@@ -145,7 +146,7 @@ stripeRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({

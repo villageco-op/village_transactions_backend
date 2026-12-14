@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -67,7 +68,7 @@ usersRoute.openapi(
     const userId = authUser.session.user.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({
@@ -117,7 +118,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const body = c.req.valid('json');
@@ -160,7 +161,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({
@@ -171,13 +172,13 @@ usersRoute.openapi(
     const userProfile = await getCurrentUser(userId, log);
 
     if (!userProfile?.organizationId) {
-      return c.json({ error: 'Organization not found' }, 404);
+      throw new HTTPException(404, { message: 'Organization not found' });
     }
 
     const organization = await getOrganization(userProfile.organizationId, log);
 
     if (!organization) {
-      return c.json({ error: 'Organization not found' }, 404);
+      throw new HTTPException(404, { message: 'Organization not found' });
     }
 
     return c.json(organization, 200);
@@ -212,7 +213,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({
@@ -257,7 +258,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { token, platform } = c.req.valid('json');
@@ -304,7 +305,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { platform } = c.req.valid('json');
@@ -347,7 +348,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { platform } = c.req.valid('query');
@@ -395,7 +396,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const body = c.req.valid('json');
@@ -470,7 +471,7 @@ usersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({
