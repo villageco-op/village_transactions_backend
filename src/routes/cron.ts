@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { releaseExpiredCarts } from '../services/cart.service.js';
@@ -17,14 +18,14 @@ cronRoute.post('/release-carts', async (c) => {
 
   if (!expectedSecret) {
     log.error('System configuration error: CRON_SECRET is missing');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const token = authHeader?.replace(/^Bearer\s+/i, '').trim();
 
   if (token !== expectedSecret) {
     log.warn('Unauthorized cron trigger attempt');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const count = await releaseExpiredCarts();
@@ -43,14 +44,14 @@ cronRoute.post('/clear-expired-invites', async (c) => {
 
   if (!expectedSecret) {
     log.error('System configuration error: CRON_SECRET is missing');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const token = authHeader?.replace(/^Bearer\s+/i, '').trim();
 
   if (token !== expectedSecret) {
     log.warn('Unauthorized cron trigger attempt on expired invites');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const count = await clearExpiredInvites();
@@ -70,14 +71,14 @@ cronRoute.post('/auto-complete-orders', async (c) => {
 
   if (!expectedSecret) {
     log.error('System configuration error: CRON_SECRET is missing');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const token = authHeader?.replace(/^Bearer\s+/i, '').trim();
 
   if (token !== expectedSecret) {
     log.warn('Unauthorized cron trigger attempt on auto-complete orders');
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new HTTPException(401, { message: 'Unauthorized' });
   }
 
   const updatedOrders = await autoCompletePassedOrders();

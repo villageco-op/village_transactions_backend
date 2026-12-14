@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -50,7 +51,7 @@ checkoutRoute.openapi(
     const buyerId = authUser?.session?.user?.id;
 
     if (!buyerId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const payload = c.req.valid('json');

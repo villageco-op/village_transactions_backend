@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -51,7 +52,7 @@ cartRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const log = c.get('logger').child({ action: 'getCart' });
@@ -106,7 +107,7 @@ cartRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const body = c.req.valid('json');
@@ -123,12 +124,12 @@ cartRoute.openapi(
     } catch (error) {
       if (error instanceof NotFoundError) {
         log.warn({ productId: body.productId }, 'Attempted to add non-existent product');
-        return c.json({ error: error.message }, 404);
+        throw new HTTPException(404, { message: error.message });
       }
 
       if (error instanceof BadRequestError) {
         log.warn({ produceId: body.productId }, 'Attempted to exceed available inventory');
-        return c.json({ error: error.message }, 400);
+        throw new HTTPException(400, { message: error.message });
       }
 
       throw error;
@@ -163,7 +164,7 @@ cartRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: reservationId } = c.req.valid('param');
@@ -227,7 +228,7 @@ cartRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: reservationId } = c.req.valid('param');
@@ -246,12 +247,12 @@ cartRoute.openapi(
     } catch (error) {
       if (error instanceof NotFoundError) {
         log.warn({ reservationId: reservationId }, 'Attempted to update non-existent reservation');
-        return c.json({ error: error.message }, 404);
+        throw new HTTPException(404, { message: error.message });
       }
 
       if (error instanceof BadRequestError) {
         log.warn({ reservationId: reservationId }, 'Attempted to exceed available inventory');
-        return c.json({ error: error.message }, 400);
+        throw new HTTPException(400, { message: error.message });
       }
 
       throw error;
@@ -288,7 +289,9 @@ cartRoute.openapi(
     const authUser = c.get('authUser');
     const userId = authUser?.session?.user?.id;
 
-    if (!userId) return c.json({ error: 'Unauthorized' }, 401);
+    if (!userId) {
+      throw new HTTPException(401, { message: 'Unauthorized' });
+    }
 
     const { id: groupId } = c.req.valid('param');
     const payload = c.req.valid('json');

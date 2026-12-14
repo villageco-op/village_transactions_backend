@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -65,7 +66,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!userId || !organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const payload = c.req.valid('json');
@@ -103,7 +104,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const query = c.req.valid('query');
@@ -165,7 +166,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { q } = c.req.valid('query');
@@ -214,7 +215,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');
@@ -257,7 +258,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');
@@ -299,7 +300,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');
@@ -342,7 +343,7 @@ clientsRoute.openapi(
     const organizationId = authUser?.session?.user?.organizationId;
 
     if (!organizationId) {
-      return c.json({ error: 'Unauthorized: Missing organization correlation context' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id } = c.req.valid('param');

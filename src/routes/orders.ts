@@ -1,5 +1,6 @@
 import { verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -61,7 +62,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: orderId } = c.req.valid('param');
@@ -104,7 +105,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { role, status, productId, timeframe, page, limit } = c.req.valid('query');
@@ -171,7 +172,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: orderId } = c.req.valid('param');
@@ -228,7 +229,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: orderId } = c.req.valid('param');
@@ -293,7 +294,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: orderId } = c.req.valid('param');
@@ -344,7 +345,7 @@ ordersRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: orderId } = c.req.valid('param');

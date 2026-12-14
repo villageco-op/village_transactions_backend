@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import {
@@ -38,7 +39,7 @@ if (isTestingEnvironment) {
     const { email } = await c.req.json();
 
     if (!email) {
-      return c.json({ error: 'Missing target email address' }, 400);
+      throw new HTTPException(400, { message: 'Missing target email address' });
     }
 
     const cookieValue = await generateAuthJsCookieValue(email);
@@ -57,7 +58,7 @@ if (isTestingEnvironment) {
     const body = await c.req.json();
 
     if (!body.email) {
-      return c.json({ error: 'Missing seller email address' }, 400);
+      throw new HTTPException(400, { message: 'Missing seller email address' });
     }
 
     const newProduce = await seedTestProduce(
@@ -84,7 +85,7 @@ if (isTestingEnvironment) {
     const body = await c.req.json();
 
     if (!body.email || !body.orgId) {
-      return c.json({ error: 'Missing required fields: email and orgId' }, 400);
+      throw new HTTPException(400, { message: 'Missing required fields: email and orgId' });
     }
 
     const invite = await seedTestInvite(body, log);
@@ -96,12 +97,16 @@ if (isTestingEnvironment) {
     const log = c.get('logger').child({ action: 'getTestLatestInviteCode', email, orgId });
 
     if (!email || !orgId) {
-      return c.json({ error: 'Missing required query parameters: email and orgId' }, 400);
+      throw new HTTPException(400, {
+        message: 'Missing required query parameters: email and orgId',
+      });
     }
 
     const inviteData = await getTestLatestInviteCode(email, orgId, log);
     if (!inviteData) {
-      return c.json({ error: 'No invite code found for the provided email and orgId' }, 404);
+      throw new HTTPException(404, {
+        message: 'No invite code found for the provided email and orgId',
+      });
     }
     return c.json({ success: true, invite: inviteData }, 200);
   });
@@ -111,7 +116,9 @@ if (isTestingEnvironment) {
     const body = await c.req.json();
 
     if (!body.organizationId || !body.createdById) {
-      return c.json({ error: 'Missing required fields: organizationId and createdById' }, 400);
+      throw new HTTPException(400, {
+        message: 'Missing required fields: organizationId and createdById',
+      });
     }
 
     const client = await seedTestClient(body, log);
@@ -123,7 +130,7 @@ if (isTestingEnvironment) {
     const body = await c.req.json();
 
     if (!body.buyerEmail) {
-      return c.json({ error: 'Missing required field: buyerEmail' }, 400);
+      throw new HTTPException(400, { message: 'Missing required field: buyerEmail' });
     }
 
     const order = await seedTestOrder(body, log);
@@ -135,7 +142,9 @@ if (isTestingEnvironment) {
     const body = await c.req.json();
 
     if (!body.buyerEmail || !body.produceId) {
-      return c.json({ error: 'Missing required fields: buyerEmail and produceId' }, 400);
+      throw new HTTPException(400, {
+        message: 'Missing required fields: buyerEmail and produceId',
+      });
     }
 
     const subscription = await seedTestSubscription(body, log);

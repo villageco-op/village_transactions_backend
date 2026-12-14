@@ -1,5 +1,6 @@
 import { getAuthUser, verifyAuth } from '@hono/auth-js';
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
+import { HTTPException } from 'hono/http-exception';
 
 import type { RouteEnv } from '../app.js';
 import { TAGS } from '../constants/tags.js';
@@ -188,7 +189,7 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const body = c.req.valid('json');
@@ -249,7 +250,7 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: produceId } = c.req.valid('param');
@@ -266,7 +267,7 @@ produceRoute.openapi(
 
     if (!updatedProduce) {
       log.warn('Update failed: Listing not found or unauthorized');
-      return c.json({ error: 'Listing not found or unauthorized' }, 404);
+      throw new HTTPException(404, { message: 'Listing not found or unauthorized' });
     }
 
     return c.json({ success: true, entityId: updatedProduce.id }, 200);
@@ -306,7 +307,7 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: produceId } = c.req.valid('param');
@@ -322,7 +323,7 @@ produceRoute.openapi(
 
     if (!success) {
       log.warn('Delete failed: Listing not found or unauthorized');
-      return c.json({ error: 'Listing not found or unauthorized' }, 404);
+      throw new HTTPException(404, { message: 'Listing not found or unauthorized' });
     }
 
     return c.json({ success: true }, 200);
@@ -361,7 +362,7 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: produceId } = c.req.valid('param');
@@ -372,7 +373,7 @@ produceRoute.openapi(
     const paginatedOrders = await getProduceOrders(produceId, userId, page, limit, offset);
 
     if (!paginatedOrders) {
-      return c.json({ error: 'Listing not found or unauthorized' }, 404);
+      throw new HTTPException(404, { message: 'Listing not found or unauthorized' });
     }
 
     return c.json(paginatedOrders, 200);
@@ -406,7 +407,7 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { status, page, limit } = c.req.valid('query');
@@ -464,14 +465,14 @@ produceRoute.openapi(
     const userId = authUser?.session?.user?.id;
 
     if (!userId) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new HTTPException(401, { message: 'Unauthorized' });
     }
 
     const { id: produceId } = c.req.valid('param');
     const item = await getSellerProduceListing(produceId, userId);
 
     if (!item) {
-      return c.json({ error: 'Listing not found' }, 404);
+      throw new HTTPException(404, { message: 'Listing not found' });
     }
 
     return c.json(item, 200);
@@ -505,7 +506,7 @@ produceRoute.openapi(
     const item = await getProduceListing(produceId);
 
     if (!item) {
-      return c.json({ error: 'Listing not found' }, 404);
+      throw new HTTPException(404, { message: 'Listing not found' });
     }
 
     return c.json(item, 200);
