@@ -75,6 +75,26 @@ export const produceRepository = {
   },
 
   /**
+   * Retrieves a specific produce listing by its ID.
+   * @param id - The ID of the produce listing
+   * @returns The produce record, or undefined if not found
+   */
+  async getRawById(id: string) {
+    const [item] = await this.db
+      .select({
+        produce: produce,
+      })
+      .from(produce)
+      .where(eq(produce.id, id));
+
+    if (!item) {
+      return undefined;
+    }
+
+    return item.produce;
+  },
+
+  /**
    * Creates a new produce listing in the database.
    * @param sellerId - The ID of the user creating the listing
    * @param data - The parsed payload containing listing details

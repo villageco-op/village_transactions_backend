@@ -8,6 +8,7 @@ import {
   getProduceListing,
   getProduceMap,
   getProduceOrders,
+  getSellerProduceListing,
   getSellerProduceListings,
   updateProduceListing,
 } from '../../../src/services/produce.service.js';
@@ -28,6 +29,7 @@ vi.mock('../../../src/repositories/produce.repository.js', () => ({
     getProduceOrders: vi.fn(),
     getSellerListings: vi.fn(),
     getById: vi.fn(),
+    getRawById: vi.fn(),
   },
 }));
 
@@ -865,6 +867,71 @@ describe('ProduceService - getSellerProduceListings', () => {
     await expect(
       getSellerProduceListings(mockSellerId, { page: 1, limit: 10, offset: 0 }),
     ).rejects.toThrow('Database Timeout');
+  });
+});
+
+describe('ProduceService - getSellerProduceListing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should return the raw listing directly when found and owned by the seller', async () => {
+    const mockRawListing = {
+      id: 'prod_123',
+      sellerId: 'user_123',
+      title: 'Organic Carrots',
+      produceType: 'root_vegetables',
+      pricePerOz: '0.50',
+      totalOzInventory: '100',
+    };
+
+    vi.mocked(produceRepository.getRawById).mockResolvedValueOnce(mockRawListing as any);
+
+    const result = await getSellerProduceListing('prod_123', 'user_123');
+
+    expect(result).toEqual(mockRawListing);
+    expect(produceRepository.getRawById).toHaveBeenCalledWith('prod_123');
+    expect(produceRepository.getRawById).toHaveBeenCalledTimes(1);
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
+  });
+
+  it('should return undefined when the listing is owned by a different seller', async () => {
+    const mockRawListing = {
+      id: 'prod_123',
+      sellerId: 'other_seller_456',
+      title: 'Organic Carrots',
+      produceType: 'root_vegetables',
+      pricePerOz: '0.50',
+      totalOzInventory: '100',
+    };
+
+    vi.mocked(produceRepository.getRawById).mockResolvedValueOnce(mockRawListing as any);
+
+    const result = await getSellerProduceListing('prod_123', 'user_123');
+
+    expect(result).toBeUndefined();
+    expect(produceRepository.getRawById).toHaveBeenCalledWith('prod_123');
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
+  });
+
+  it('should return undefined when the listing is not found', async () => {
+    vi.mocked(produceRepository.getRawById).mockResolvedValueOnce(undefined);
+
+    const result = await getSellerProduceListing('missing_prod_999', 'user_123');
+
+    expect(result).toBeUndefined();
+    expect(produceRepository.getRawById).toHaveBeenCalledWith('missing_prod_999');
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
+  });
+
+  it('should propagate repository errors upward', async () => {
+    const dbError = new Error('Database connection lost');
+    vi.mocked(produceRepository.getRawById).mockRejectedValueOnce(dbError);
+
+    await expect(getSellerProduceListing('prod_123', 'user_123')).rejects.toThrow(
+      'Database connection lost',
+    );
+    expect(cartRepository.getReservedQuantityOz).not.toHaveBeenCalled();
   });
 });
 

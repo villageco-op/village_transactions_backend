@@ -19,6 +19,21 @@ export const cartRepository = {
   },
 
   /**
+   * Finds a reservation by its Id.
+   * @param reservationId - The reservation Id
+   * @returns The reservation or null
+   */
+  async findReservationById(reservationId: string) {
+    const [reservation] = await this.db
+      .select()
+      .from(cartReservations)
+      .where(and(eq(cartReservations.id, reservationId)))
+      .limit(1);
+
+    return reservation ?? null;
+  },
+
+  /**
    * Adds an item to the user's cart and creates a soft reservation.
    * Expires 15 minutes from creation.
    *

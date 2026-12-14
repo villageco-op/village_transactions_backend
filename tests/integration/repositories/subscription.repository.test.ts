@@ -877,4 +877,165 @@ describe('SubscriptionRepository - Integration', { timeout: 60_000 }, () => {
       expect(results).toEqual([]);
     });
   });
+
+  describe('findActiveByBuyerAndProductId', () => {
+    const sellerId = 'seller_1';
+    const buyer1Id = 'buyer_1';
+    const buyer2Id = 'buyer_2';
+
+    async function seedBaseData() {
+      await testDb.insert(users).values([
+        { id: sellerId, email: 'seller@test.com' },
+        { id: buyer1Id, email: 'buyer1@test.com' },
+        { id: buyer2Id, email: 'buyer2@test.com' },
+      ]);
+
+      return testDb
+        .insert(produce)
+        .values([
+          {
+            sellerId,
+            title: 'Carrots',
+            pricePerOz: '0.50',
+            totalOzInventory: '100',
+            harvestFrequencyDays: 7,
+            seasonStart: '2024-01-01',
+            seasonEnd: '2024-12-31',
+          },
+          {
+            sellerId,
+            title: 'Potatoes',
+            pricePerOz: '0.30',
+            totalOzInventory: '100',
+            harvestFrequencyDays: 7,
+            seasonStart: '2024-01-01',
+            seasonEnd: '2024-12-31',
+          },
+        ])
+        .returning();
+    }
+
+    it('should return the subscription id when an active subscription exists for the buyer and product', async () => {
+      const [product1] = await seedBaseData();
+
+      const [inserted] = await testDb
+        .insert(subscriptions)
+        .values({
+          buyerId: buyer1Id,
+          productId: product1.id,
+          quantityOz: '10.00',
+          status: 'active',
+          fulfillmentType: 'pickup',
+        })
+        .returning();
+
+      const result = await subscriptionRepository.findActiveByBuyerAndProductId(
+        buyer1Id,
+        product1.id,
+      );
+
+      expect(result).toEqual({ id: inserted.id });
+    });
+
+    it('should return the subscription id when a paused subscription exists for the buyer and product', async () => {
+      const [product1] = await seedBaseData();
+
+      const [inserted] = await testDb
+        .insert(subscriptions)
+        .values({
+          buyerId: buyer1Id,
+          productId: product1.id,
+          quantityOz: '10.00',
+          status: 'paused',
+          fulfillmentType: 'pickup',
+        })
+        .returning();
+
+      const result = await subscriptionRepository.findActiveByBuyerAndProductId(
+        buyer1Id,
+        product1.id,
+      );
+
+      expect(result).toEqual({ id: inserted.id });
+    });
+
+    it('should return null when the matching subscription is cancelled', async () => {
+      const [product1] = await seedBaseData();
+
+      await testDb.insert(subscriptions).values({
+        buyerId: buyer1Id,
+        productId: product1.id,
+        quantityOz: '10.00',
+        status: 'canceled',
+        fulfillmentType: 'pickup',
+      });
+
+      const result = await subscriptionRepository.findActiveByBuyerAndProductId(
+        buyer1Id,
+        product1.id,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when an active subscription belongs to a different buyer or product', async () => {
+      const [product1, product2] = await seedBaseData();
+
+      await testDb.insert(subscriptions).values([
+        {
+          buyerId: buyer2Id,
+          productId: product1.id,
+          quantityOz: '10.00',
+          status: 'active',
+          fulfillmentType: 'pickup',
+        },
+        {
+          buyerId: buyer1Id,
+          productId: product2.id,
+          quantityOz: '5.00',
+          status: 'active',
+          fulfillmentType: 'pickup',
+        },
+      ]);
+
+      const result = await subscriptionRepository.findActiveByBuyerAndProductId(
+        buyer1Id,
+        product1.id,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it('should return only one matching id if multiple active/paused subscriptions exist', async () => {
+      const [product1] = await seedBaseData();
+
+      const inserted = await testDb
+        .insert(subscriptions)
+        .values([
+          {
+            buyerId: buyer1Id,
+            productId: product1.id,
+            quantityOz: '10.00',
+            status: 'active',
+            fulfillmentType: 'pickup',
+          },
+          {
+            buyerId: buyer1Id,
+            productId: product1.id,
+            quantityOz: '5.00',
+            status: 'paused',
+            fulfillmentType: 'pickup',
+          },
+        ])
+        .returning();
+
+      const result = await subscriptionRepository.findActiveByBuyerAndProductId(
+        buyer1Id,
+        product1.id,
+      );
+
+      expect(result).not.toBeNull();
+      expect(inserted.map((s: { id: string }) => s.id)).toContain(result!.id);
+    });
+  });
 });

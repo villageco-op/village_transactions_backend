@@ -21,6 +21,7 @@ import {
   ProduceOrderListResponseSchema,
   SellerProduceListResponseSchema,
   ProduceDetailSchema,
+  ProduceSchema,
 } from '../schemas/produce.schema.js';
 import { getPaginationParams } from '../schemas/util/pagination.js';
 import {
@@ -32,6 +33,7 @@ import {
   getProduceOrders,
   getSellerProduceListings,
   getProduceListing,
+  getSellerProduceListing,
 } from '../services/produce.service.js';
 import { getCurrentUser } from '../services/user.service.js';
 
@@ -433,10 +435,55 @@ produceRoute.openapi(
 produceRoute.openapi(
   createRoute({
     method: 'get',
+    path: '/me/{id}',
+    operationId: 'getSellerProduceListing',
+    description:
+      'Fetch a specific produce listing owned by the authenticated seller with raw inventory unaffected by cart reservations.',
+    tags: [TAGS.PRODUCE],
+    middleware: [verifyAuth()],
+    request: {
+      params: EntityParamSchema,
+    },
+    responses: {
+      200: {
+        description: 'Seller produce listing details',
+        content: { 'application/json': { schema: ProduceSchema } },
+      },
+      401: {
+        description: 'Unauthorized',
+        content: { 'application/json': { schema: ErrorResponseSchema } },
+      },
+      404: {
+        description: 'Listing Not Found',
+        content: { 'application/json': { schema: ErrorResponseSchema } },
+      },
+    },
+  }),
+  async (c) => {
+    const authUser = c.get('authUser');
+    const userId = authUser?.session?.user?.id;
+
+    if (!userId) {
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+
+    const { id: produceId } = c.req.valid('param');
+    const item = await getSellerProduceListing(produceId, userId);
+
+    if (!item) {
+      return c.json({ error: 'Listing not found' }, 404);
+    }
+
+    return c.json(item, 200);
+  },
+);
+
+produceRoute.openapi(
+  createRoute({
+    method: 'get',
     path: '/{id}',
     operationId: 'getProduce',
-    description:
-      'Get details of a specific produce listing. Used by buyers to view items and sellers to populate edit forms.',
+    description: 'Get details of a specific produce listing. Used by buyers to view listings.',
     tags: [TAGS.PRODUCE],
     request: {
       params: EntityParamSchema,

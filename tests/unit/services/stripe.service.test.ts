@@ -17,6 +17,7 @@ import {
   handleSubscriptionUpdated,
   getStripeOnboardingStatus,
 } from '../../../src/services/stripe.service.js';
+import { assertNoActiveSubscription } from '../../../src/services/subscription.service.js';
 import { userRepository } from '../../../src/repositories/user.repository.js';
 import { updateInternalStripeAccountId } from '../../../src/services/user.service.js';
 import { orderRepository } from '../../../src/repositories/order.repository.js';
@@ -65,6 +66,10 @@ const mockStripe = {
     retrieve: vi.fn(),
   },
 } as unknown as Mocked<Stripe>;
+
+vi.mock('../../../src/services/subscription.service.js', () => ({
+  assertNoActiveSubscription: vi.fn(),
+}));
 
 vi.mock('../../../src/repositories/user.repository.js', () => ({
   userRepository: {
@@ -568,8 +573,8 @@ describe('StripeService - createCheckoutSession', () => {
         mode: 'payment',
         line_items: expect.arrayContaining([
           expect.objectContaining({
-            price_data: expect.objectContaining({ unit_amount: 50 }),
-            quantity: 20,
+            price_data: expect.objectContaining({ unit_amount: 1000 }),
+            quantity: 1,
           }),
           expect.objectContaining({
             price_data: expect.objectContaining({ unit_amount: 500 }), // $5.00 Delivery Fee
@@ -622,10 +627,10 @@ describe('StripeService - createCheckoutSession', () => {
             price_data: {
               currency: 'usd',
               product_data: { name: 'Kale', description: 'Recurring CSA Subscription' },
-              unit_amount: 90,
+              unit_amount: 900,
               recurring: { interval: 'day', interval_count: 7 },
             },
-            quantity: 10,
+            quantity: 1,
           },
         ],
         subscription_data: {
@@ -777,6 +782,126 @@ describe('StripeService - createCheckoutSession', () => {
     await createCheckoutSession(mockBuyerId, mockPayload);
 
     expect(mockStripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should throw 400 if a subscription checkout group contains more than one item', async () => {
+    vi.mocked(cartRepository.getCheckoutGroup).mockResolvedValueOnce([
+      {
+        group: {
+          id: mockGroupId,
+          isSubscription: true,
+          frequencyDays: 7,
+          fulfillmentType: 'pickup',
+        },
+        seller: { id: 'seller_1' },
+        buyer: { lat: 40, lng: -73 },
+        product: {
+          id: 'prod_1',
+          title: 'Kale',
+          status: 'active',
+          pricePerOz: '1.00',
+          availableBy: new Date(FAKE_NOW),
+        },
+        reservation: { id: 'res_sub_1', quantityOz: '10' },
+      } as any,
+      {
+        group: {
+          id: mockGroupId,
+          isSubscription: true,
+          frequencyDays: 7,
+          fulfillmentType: 'pickup',
+        },
+        seller: { id: 'seller_1' },
+        buyer: { lat: 40, lng: -73 },
+        product: {
+          id: 'prod_2',
+          title: 'Spinach',
+          status: 'active',
+          pricePerOz: '0.80',
+          availableBy: new Date(FAKE_NOW),
+        },
+        reservation: { id: 'res_sub_2', quantityOz: '5' },
+      } as any,
+    ]);
+
+    await expect(createCheckoutSession(mockBuyerId, mockPayload)).rejects.toMatchObject({
+      status: 400,
+      message: 'Cart groups with a subscription must only contain a single item.',
+    });
+
+    expect(assertNoActiveSubscription).not.toHaveBeenCalled();
+    expect(mockStripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('should call assertNoActiveSubscription with product details for a single-item subscription group', async () => {
+    vi.mocked(cartRepository.getCheckoutGroup).mockResolvedValueOnce([
+      {
+        group: {
+          id: mockGroupId,
+          isSubscription: true,
+          frequencyDays: 7,
+          fulfillmentType: 'pickup',
+        },
+        seller: { id: 'seller_1' },
+        buyer: { lat: 40, lng: -73 },
+        product: {
+          id: 'prod_kale_1',
+          title: 'Kale',
+          status: 'active',
+          pricePerOz: '1.00',
+          availableBy: new Date(FAKE_NOW),
+        },
+        reservation: { id: 'res_sub_1', quantityOz: '10' },
+      } as any,
+    ]);
+
+    vi.mocked(assertNoActiveSubscription).mockResolvedValueOnce(undefined);
+    vi.mocked(userRepository.findById).mockResolvedValueOnce(mockSellerUser as any);
+
+    await createCheckoutSession(mockBuyerId, mockPayload);
+
+    expect(assertNoActiveSubscription).toHaveBeenCalledWith(
+      mockBuyerId,
+      'prod_kale_1',
+      'Kale',
+      noopLogger,
+    );
+    expect(mockStripe.checkout.sessions.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should propagate error and not create a session when assertNoActiveSubscription throws', async () => {
+    vi.mocked(cartRepository.getCheckoutGroup).mockResolvedValueOnce([
+      {
+        group: {
+          id: mockGroupId,
+          isSubscription: true,
+          frequencyDays: 7,
+          fulfillmentType: 'pickup',
+        },
+        seller: { id: 'seller_1' },
+        buyer: { lat: 40, lng: -73 },
+        product: {
+          id: 'prod_kale_1',
+          title: 'Kale',
+          status: 'active',
+          pricePerOz: '1.00',
+          availableBy: new Date(FAKE_NOW),
+        },
+        reservation: { id: 'res_sub_1', quantityOz: '10' },
+      } as any,
+    ]);
+
+    vi.mocked(assertNoActiveSubscription).mockRejectedValueOnce(
+      new HTTPException(400, { message: 'You already have an active subscription for Kale.' }),
+    );
+
+    await expect(createCheckoutSession(mockBuyerId, mockPayload)).rejects.toMatchObject({
+      status: 400,
+      message: 'You already have an active subscription for Kale.',
+    });
+
+    expect(userRepository.findById).not.toHaveBeenCalled();
+    expect(mockStripe.checkout.sessions.create).not.toHaveBeenCalled();
   });
 });
 
