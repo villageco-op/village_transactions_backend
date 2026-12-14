@@ -573,8 +573,8 @@ describe('StripeService - createCheckoutSession', () => {
         mode: 'payment',
         line_items: expect.arrayContaining([
           expect.objectContaining({
-            price_data: expect.objectContaining({ unit_amount: 50 }),
-            quantity: 20,
+            price_data: expect.objectContaining({ unit_amount: 1000 }),
+            quantity: 1,
           }),
           expect.objectContaining({
             price_data: expect.objectContaining({ unit_amount: 500 }), // $5.00 Delivery Fee
@@ -627,10 +627,10 @@ describe('StripeService - createCheckoutSession', () => {
             price_data: {
               currency: 'usd',
               product_data: { name: 'Kale', description: 'Recurring CSA Subscription' },
-              unit_amount: 90,
+              unit_amount: 900,
               recurring: { interval: 'day', interval_count: 7 },
             },
-            quantity: 10,
+            quantity: 1,
           },
         ],
         subscription_data: {

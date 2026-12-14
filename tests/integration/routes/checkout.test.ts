@@ -135,9 +135,9 @@ describe('Checkout API Integration', { timeout: 60_000 }, () => {
           }),
           line_items: expect.arrayContaining([
             expect.objectContaining({
-              quantity: 10,
+              quantity: 1,
               price_data: expect.objectContaining({
-                unit_amount: 50, // 0.50 * 100
+                unit_amount: 500, // 0.50 * 100 * 10 oz
               }),
             }),
           ]),

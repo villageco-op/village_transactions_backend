@@ -147,26 +147,35 @@ export async function createCheckoutSession(
       throw new HTTPException(400, { message: `Product is no longer available: ${product.title}` });
     }
 
-    let priceCents = Math.round(Number(product.pricePerOz) * 100);
-    const qty = Math.round(Number(reservation.quantityOz));
+    const rawQtyOz = Number(reservation.quantityOz);
+    const qtyOz = Math.round(rawQtyOz * 10) / 10;
 
-    if (isSub) {
-      priceCents = Math.round(priceCents * (1 - SUBSCRIPTION_DISCOUNT_PERCENT / 100));
+    if (!Number.isFinite(qtyOz) || qtyOz <= 0) {
+      throw new HTTPException(400, {
+        message: `Invalid quantity for product: ${product.title}`,
+      });
     }
 
-    totalCartAmountCents += priceCents * qty;
+    const pricePerOzCents = Math.round(Number(product.pricePerOz) * 100);
+    let itemAmountCents = Math.round(pricePerOzCents * qtyOz);
+
+    if (isSub) {
+      itemAmountCents = Math.round(itemAmountCents * (1 - SUBSCRIPTION_DISCOUNT_PERCENT / 100));
+    }
+
+    totalCartAmountCents += itemAmountCents;
 
     return {
       price_data: {
         currency: 'usd',
         product_data: {
           name: product.title,
-          description: isSub ? 'Recurring CSA Subscription' : 'One-time order',
+          description: isSub ? `Recurring CSA Subscription` : `One-time order`,
         },
-        unit_amount: priceCents,
+        unit_amount: itemAmountCents,
         ...(isSub && freq ? { recurring: { interval: 'day', interval_count: freq } } : {}),
       },
-      quantity: qty,
+      quantity: 1,
     };
   });
 
